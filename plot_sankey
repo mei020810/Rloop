@@ -1,1 +1,1096 @@
+#桑基图
+mkdir sankey_plot
+cd /data/mshe/deepRloopPro_data/sankey_plot
+conda activate study_rna
 python -m pip install pandas openpyxl plotly
+vim make_fabaceae_sankey.py
+
+import pandas as pd
+import plotly.graph_objects as go
+
+# 1. 读取Excel
+file = "Fabaceae_species_information_75actual_updated.xlsx"
+
+df = pd.read_excel(file, sheet_name="物种综合信息")
+df = df[["亚科", "属", "物种", "项目代表物种（80属）"]].copy()
+df = df.dropna(subset=["亚科", "属", "物种"])
+
+for col in df.columns:
+    df[col] = df[col].astype(str).str.strip()
+
+df["代表"] = df["项目代表物种（80属）"].eq("是")
+df = df.sort_values(["亚科", "属", "物种"])
+
+# 2. 数据检查
+print("物种数:", len(df))
+print("属数:", df["属"].nunique())
+print("亚科数:", df["亚科"].nunique())
+print("代表物种数:", df["代表"].sum())
+
+assert df["物种"].is_unique
+assert df.groupby("属")["代表"].sum().eq(1).all()
+
+# 3. 各亚科配色
+palette = {
+    "Papilionoideae": "#D7A530",
+    "Caesalpinioideae": "#E87D42",
+    "Detarioideae": "#3C935B",
+    "Cercidoideae": "#E44D49",
+    "Dialioideae": "#6D65AD"
+}
+
+def rgba(color, alpha):
+    h = color.lstrip("#")
+    rgb = [int(h[i:i+2], 16) for i in (0, 2, 4)]
+    return f"rgba({rgb[0]},{rgb[1]},{rgb[2]},{alpha})"
+
+# 4. 统计亚科、属的物种数量
+sub_counts = df.groupby("亚科").size()
+genus_counts = df.groupby(["亚科", "属"]).size()
+
+# 5. 构建四个层级的节点
+node_ids = (
+    ["F"]
+    + ["S:" + s for s in sub_counts.index]
+    + ["G:" + s + "|" + g for s, g in genus_counts.index]
+    + ["P:" + sp for sp in df["物种"]]
+)
+
+labels = (
+    ["Fabaceae"]
+    + [f"{s} ({n})" for s, n in sub_counts.items()]
+    + [f"{g} ({n})" for (s, g), n in genus_counts.items()]
+    + [
+        r["物种"] if r["代表"] else ""
+        for _, r in df.iterrows()
+    ]
+)
+
+node_hover_names = (
+    ["Fabaceae"]
+    + [s for s in sub_counts.index]
+    + [g for s, g in genus_counts.index]
+    + [r["物种"] for _, r in df.iterrows()]
+)
+
+node_colors = (
+    ["#345A3F"]
+    + [palette[s] for s in sub_counts.index]
+    + [palette[s] for s, g in genus_counts.index]
+    + [
+        "#D99B2B" if r["代表"] else "#D3D8DA"
+        for _, r in df.iterrows()
+    ]
+)
+
+idx = {name: i for i, name in enumerate(node_ids)}
+
+# 6. 建立节点之间的流带
+source, target, value, link_colors = [], [], [], []
+
+def add_link(a, b, n, color):
+    source.append(idx[a])
+    target.append(idx[b])
+    value.append(int(n))
+    link_colors.append(color)
+
+# 豆科 -> 亚科
+for s, n in sub_counts.items():
+    add_link("F", "S:" + s, n, rgba(palette[s], 0.43))
+
+# 亚科 -> 属
+for (s, g), n in genus_counts.items():
+    add_link(
+        "S:" + s,
+        "G:" + s + "|" + g,
+        n,
+        rgba(palette[s], 0.35)
+    )
+
+# 属 -> 物种
+for _, r in df.iterrows():
+    color = (
+        "rgba(217,155,43,0.65)"
+        if r["代表"]
+        else "rgba(170,180,186,0.20)"
+    )
+
+    add_link(
+        "G:" + r["亚科"] + "|" + r["属"],
+        "P:" + r["物种"],
+        1,
+        color
+    )
+
+# 前三层之间的连接改为半透明灰色
+n_group_links = len(sub_counts) + len(genus_counts)
+
+for i in range(n_group_links):
+    link_colors[i] = "rgba(155,155,155,0.25)"
+
+# 7. 绘制桑基图
+# 固定四个层级的横向位置
+node_x = (
+    [0.01]
+    + [0.32] * len(sub_counts)
+    + [0.64] * len(genus_counts)
+    + [0.93] * len(df)
+)
+
+fig = go.Figure(
+    go.Sankey(
+        arrangement="snap",
+        node=dict(
+            x=node_x,
+            label=labels,
+            customdata=node_hover_names,
+            color=node_colors,
+            pad=2,
+            thickness=95,
+            line=dict(
+                color="rgba(80,80,80,0.25)",
+                width=0.4
+            ),
+            hovertemplate=(
+                "%{customdata}"
+                "<br>Species count: %{value}"
+                "<extra></extra>"
+            )
+        ),
+        link=dict(
+            source=source,
+            target=target,
+            value=value,
+            color=link_colors,
+            hovertemplate=(
+                "%{source.customdata} → %{target.customdata}"
+                "<br>Species count: %{value}"
+                "<extra></extra>"
+            )
+        )
+    )
+)
+
+fig.update_layout(
+    width=3400,
+    height=2600,
+    font=dict(
+        family="Arial",
+        size=15,
+        color="#222222"
+    ),
+    margin=dict(l=60, r=400, t=130, b=60),
+    paper_bgcolor="white"
+)
+
+# 顶部四个分类标题
+for x, title in zip(
+    [0.01, 0.32, 0.64, 0.93],
+    ["Family", "Subfamily", "Genus", "Species"]
+):
+    fig.add_annotation(
+        x=x,
+        y=1.035,
+        xref="paper",
+        yref="paper",
+        text=f"<b>{title}</b>",
+        showarrow=False,
+        font=dict(size=22, color="black")
+    )
+fig.add_annotation(
+    x=0.00, y=1.02,
+    text="<b>Family</b>",
+    xref="paper", yref="paper",
+    showarrow=False,
+    font=dict(size=28)
+)
+
+fig.add_annotation(
+    x=0.33, y=1.02,
+    text="<b>Subfamily</b>",
+    xref="paper", yref="paper",
+    showarrow=False,
+    font=dict(size=28)
+)
+
+fig.add_annotation(
+    x=0.66, y=1.02,
+    text="<b>Genus</b>",
+    xref="paper", yref="paper",
+    showarrow=False,
+    font=dict(size=28)
+)
+
+fig.add_annotation(
+    x=0.98, y=1.02,
+    text="<b>Species</b>",
+    xref="paper", yref="paper",
+    showarrow=False,
+    font=dict(size=28)
+)
+
+# 8. 保存交互式图
+# 8. 保存图形
+
+# HTML：保留交互功能
+fig.write_html(
+    "Fabaceae_4level_sankey.html"
+)
+
+# PNG：高清位图
+fig.write_image(
+    "Fabaceae_4level_sankey.png",
+    width=3400,
+    height=2600,
+    scale=1
+)
+
+# PDF：矢量格式
+fig.write_image(
+    "Fabaceae_4level_sankey.pdf",
+    width=3400,
+    height=2600
+)
+
+print("HTML、PNG、PDF 已导出")
+
+##运行与查看
+python make_fabaceae_sankey.py
+
+#另一种格式看看图能不能变好看
+vim make_fabaceae_sankey_refstyle.py
+
+import pandas as pd
+import plotly.graph_objects as go
+
+# ==================================================
+# 1. 可调整的参数
+# ==================================================
+
+INPUT = "Fabaceae_species_information_75actual_updated.xlsx"
+OUTPUT = "Fabaceae_taxonomic_sankey"
+
+WIDTH = 3900
+HEIGHT = 2500
+
+MARGINS = dict(l=70, r=710, t=125, b=120)
+
+# 彩色矩形的横向宽度、节点之间的纵向间距
+NODE_WIDTH = 42
+NODE_GAP = 4
+
+# 四个层级的横向位置
+XPOS = {
+    "Family": 0.025,
+    "Subfamily": 0.21,
+    "Genus": 0.46,
+    "Species": 0.76
+}
+
+# 各层级字号
+FONT = {
+    "header": 30,
+    "Family": 25,
+    "Subfamily": 24,
+    "Genus": 20,
+    "Species": 20
+}
+
+# 相邻名称之间的最小间距（像素）
+LABEL_GAP = {
+    "Subfamily": 32,
+    "Genus": 26,
+    "Species": 26
+}
+
+COLORS = {
+    "Papilionoideae": "#D4A62E",
+    "Caesalpinioideae": "#E47F46",
+    "Detarioideae": "#349268",
+    "Cercidoideae": "#B13F79",
+    "Dialioideae": "#7064B9"
+}
+
+
+def rgba(hexcolor, alpha):
+    c = hexcolor.lstrip("#")
+    rgb = [int(c[i:i+2], 16) for i in (0, 2, 4)]
+    return f"rgba({rgb[0]},{rgb[1]},{rgb[2]},{alpha})"
+
+
+# ==================================================
+# 2. 读取167个物种
+# ==================================================
+
+df = pd.read_excel(INPUT, sheet_name="物种综合信息")
+
+df = df[
+    ["亚科", "属", "物种", "项目代表物种（80属）"]
+].dropna(subset=["亚科", "属", "物种"]).copy()
+
+for col in df.columns:
+    df[col] = df[col].astype(str).str.strip()
+
+df["selected"] = df["项目代表物种（80属）"].eq("是")
+
+assert len(df) == 167
+assert df["物种"].is_unique
+assert df["selected"].sum() == 80
+assert df.groupby(["亚科", "属"])["selected"].sum().eq(1).all()
+
+subfamily_order = [
+    "Papilionoideae",
+    "Caesalpinioideae",
+    "Detarioideae",
+    "Cercidoideae",
+    "Dialioideae"
+]
+
+df["亚科"] = pd.Categorical(
+    df["亚科"],
+    categories=subfamily_order,
+    ordered=True
+)
+
+df = df.sort_values(["亚科", "属", "物种"])
+
+# 将代表物种放在所属属的中间位置
+parts = []
+
+for _, group in df.groupby(
+    ["亚科", "属"], observed=True, sort=False
+):
+    other = group[~group["selected"]]
+    chosen = group[group["selected"]]
+
+    mid = len(other) // 2
+
+    parts.append(
+        pd.concat([
+            other.iloc[:mid],
+            chosen,
+            other.iloc[mid:]
+        ])
+    )
+
+df = pd.concat(parts, ignore_index=True)
+df["slot"] = range(len(df))
+
+
+# ==================================================
+# 3. 计算节点位置
+# ==================================================
+
+H = HEIGHT - MARGINS["t"] - MARGINS["b"]
+W = WIDTH - MARGINS["l"] - MARGINS["r"]
+
+unit_height = (H - (len(df)-1)*NODE_GAP) / len(df)
+
+assert unit_height > 0
+
+step = unit_height + NODE_GAP
+
+
+def get_center(group):
+    first = group["slot"].min() * step
+    last = group["slot"].max() * step + unit_height
+    return (first + last) / 2
+
+
+nodes = []
+
+
+def add_node(key, level, name, sf, group, selected=False):
+
+    if level == "Family":
+        color = "#375C45"
+    elif level in ("Subfamily", "Genus"):
+        color = COLORS[sf]
+    else:
+        color = "#D5A12F" if selected else "#CACFD1"
+
+    center = get_center(group)
+
+    nodes.append({
+        "key": key,
+        "level": level,
+        "name": name,
+        "sf": sf,
+        "count": len(group),
+        "selected": selected,
+        "x": XPOS[level],
+        "y": center / H,
+        "center": center,
+        "color": color
+    })
+
+
+# Family
+add_node("F", "Family", "Fabaceae", None, df)
+
+# Subfamily
+for sf, group in df.groupby(
+    "亚科", observed=True, sort=False
+):
+    add_node("S:" + sf, "Subfamily", sf, sf, group)
+
+# Genus
+for (sf, genus), group in df.groupby(
+    ["亚科", "属"], observed=True, sort=False
+):
+    add_node(
+        "G:" + sf + ":" + genus,
+        "Genus", genus, sf, group
+    )
+
+# Species
+for _, r in df.iterrows():
+
+    group = df.iloc[r["slot"]:r["slot"]+1]
+
+    add_node(
+        "P:" + r["物种"],
+        "Species",
+        r["物种"],
+        r["亚科"],
+        group,
+        bool(r["selected"])
+    )
+
+
+index = {n["key"]: i for i, n in enumerate(nodes)}
+
+
+# ==================================================
+# 4. 建立流带
+# ==================================================
+
+sources = []
+targets = []
+values = []
+link_colors = []
+link_names = []
+
+
+def connect(a, b, value, color):
+
+    sources.append(index[a])
+    targets.append(index[b])
+    values.append(value)
+    link_colors.append(color)
+
+    link_names.append(
+        nodes[index[a]]["name"] +
+        " -> " +
+        nodes[index[b]]["name"]
+    )
+
+
+# Family -> Subfamily
+for sf, group in df.groupby(
+    "亚科", observed=True, sort=False
+):
+    connect(
+        "F", "S:" + sf,
+        len(group),
+        rgba(COLORS[sf], 0.21)
+    )
+
+# Subfamily -> Genus
+for (sf, genus), group in df.groupby(
+    ["亚科", "属"], observed=True, sort=False
+):
+    connect(
+        "S:" + sf,
+        "G:" + sf + ":" + genus,
+        len(group),
+        rgba(COLORS[sf], 0.22)
+    )
+
+# Genus -> Species
+for _, r in df.iterrows():
+
+    color = (
+        "rgba(213,161,47,0.72)"
+        if r["selected"]
+        else "rgba(170,180,185,0.16)"
+    )
+
+    connect(
+        "G:" + r["亚科"] + ":" + r["属"],
+        "P:" + r["物种"],
+        1,
+        color
+    )
+
+
+# ==================================================
+# 5. 绘制桑基图
+# ==================================================
+
+fig = go.Figure(
+    go.Sankey(
+        arrangement="fixed",
+        node=dict(
+            x=[n["x"] for n in nodes],
+            y=[n["y"] for n in nodes],
+
+            # 名称交给后面的annotation控制
+            label=[""] * len(nodes),
+
+            color=[n["color"] for n in nodes],
+            customdata=[n["name"] for n in nodes],
+
+            pad=NODE_GAP,
+            thickness=NODE_WIDTH,
+
+            line=dict(
+                color="rgba(80,80,80,0.16)",
+                width=0.35
+            ),
+
+            hovertemplate=(
+                "%{customdata}"
+                "<br>Species: %{value}"
+                "<extra></extra>"
+            )
+        ),
+
+        link=dict(
+            source=sources,
+            target=targets,
+            value=values,
+            color=link_colors,
+            customdata=link_names,
+
+            hovertemplate=(
+                "%{customdata}"
+                "<br>Species: %{value}"
+                "<extra></extra>"
+            )
+        )
+    )
+)
+
+fig.update_layout(
+    width=WIDTH,
+    height=HEIGHT,
+    margin=MARGINS,
+    paper_bgcolor="white",
+    font=dict(
+        family="Arial",
+        size=18,
+        color="#242424"
+    )
+)
+
+
+# ==================================================
+# 6. 添加文字与数量标注
+# ==================================================
+
+def paper_y(pixel_y):
+    return 1 - pixel_y / H
+
+
+def add_text(
+    text, x, y, fontsize=18,
+    anchor="left", italic=False,
+    bold=False, color="#202020"
+):
+    if italic:
+        text = "<i>" + text + "</i>"
+
+    if bold:
+        text = "<b>" + text + "</b>"
+
+    fig.add_annotation(
+        x=x,
+        y=paper_y(y),
+        xref="paper",
+        yref="paper",
+        text=text,
+        showarrow=False,
+        xanchor=anchor,
+        yanchor="middle",
+        font=dict(
+            family="Arial",
+            size=fontsize,
+            color=color
+        )
+    )
+
+
+# 拉开拥挤的名称间距
+def spread_labels(items, gap):
+
+    items = sorted(items, key=lambda n: n["center"])
+    positions = [n["center"] for n in items]
+
+    for i in range(1, len(positions)):
+        positions[i] = max(
+            positions[i],
+            positions[i-1] + gap
+        )
+
+    if positions and positions[-1] > H - 13:
+
+        positions[-1] = H - 13
+
+        for i in range(len(positions)-2, -1, -1):
+            positions[i] = min(
+                positions[i],
+                positions[i+1] - gap
+            )
+
+    if positions and positions[0] < 13:
+        shift = 13 - positions[0]
+        positions = [p + shift for p in positions]
+
+    return {
+        n["key"]: p
+        for n, p in zip(items, positions)
+    }
+
+
+bar_fraction = NODE_WIDTH / W
+
+
+# 如果文字位置偏离节点，则添加引导线
+def add_leader(node, text_y, text_x):
+
+    if abs(text_y - node["center"]) < 5:
+        return
+
+    fig.add_shape(
+        type="line",
+        xref="paper",
+        yref="paper",
+        x0=node["x"] + bar_fraction + 0.002,
+        y0=paper_y(node["center"]),
+        x1=text_x - 0.004,
+        y1=paper_y(text_y),
+        line=dict(
+            color="rgba(105,105,105,0.28)",
+            width=0.65
+        )
+    )
+
+
+# 四列标题
+for level in ["Family", "Subfamily", "Genus", "Species"]:
+
+    fig.add_annotation(
+        x=XPOS[level],
+        y=1.045,
+        xref="paper",
+        yref="paper",
+        text="<b>" + level + "</b>",
+        showarrow=False,
+        xanchor="left",
+        font=dict(
+            family="Arial",
+            size=FONT["header"]
+        )
+    )
+
+
+# Family名称和数字
+family = nodes[0]
+
+add_text(
+    "Fabaceae",
+    family["x"] + bar_fraction + 0.009,
+    family["center"],
+    fontsize=FONT["Family"],
+    bold=True
+)
+
+add_text(
+    "167",
+    family["x"] + bar_fraction/2,
+    family["center"],
+    fontsize=23,
+    anchor="center",
+    bold=True,
+    color="white"
+)
+
+
+# 5个亚科
+subfamilies = [
+    n for n in nodes
+    if n["level"] == "Subfamily"
+]
+
+sub_pos = spread_labels(
+    subfamilies,
+    LABEL_GAP["Subfamily"]
+)
+
+for n in subfamilies:
+
+    genus_number = df[
+        df["亚科"] == n["sf"]
+    ]["属"].nunique()
+
+    if n["count"] >= 4:
+        text = f"{n['name']} ({genus_number} genera)"
+    else:
+        text = (
+            f"{n['name']} "
+            f"({n['count']} species, "
+            f"{genus_number} genera)"
+        )
+
+    xx = n["x"] + bar_fraction + 0.011
+    yy = sub_pos[n["key"]]
+
+    add_leader(n, yy, xx)
+
+    add_text(
+        text, xx, yy,
+        fontsize=FONT["Subfamily"]
+    )
+
+    if n["count"] >= 4:
+
+        add_text(
+            str(n["count"]),
+            n["x"] + bar_fraction/2,
+            n["center"],
+            fontsize=18,
+            anchor="center",
+            bold=True
+        )
+
+
+# 80个属
+genera = [
+    n for n in nodes
+    if n["level"] == "Genus"
+]
+
+genus_pos = spread_labels(
+    genera,
+    LABEL_GAP["Genus"]
+)
+
+for n in genera:
+
+    xx = n["x"] + bar_fraction + 0.030
+    yy = genus_pos[n["key"]]
+
+    add_leader(n, yy, xx)
+
+    # 大分支数字放在节点内
+    # 小分支数字放在属名后面
+    text = (
+        n["name"]
+        if n["count"] >= 5
+        else f"{n['name']} ({n['count']})"
+    )
+
+    add_text(
+        text, xx, yy,
+        fontsize=FONT["Genus"],
+        italic=True
+    )
+
+    if n["count"] >= 5:
+
+        add_text(
+            str(n["count"]),
+            n["x"] + bar_fraction/2,
+            n["center"],
+            fontsize=16,
+            anchor="center",
+            bold=True
+        )
+
+
+# 右侧只显示80个代表物种名称
+selected_species = [
+    n for n in nodes
+    if n["level"] == "Species" and n["selected"]
+]
+
+species_pos = spread_labels(
+    selected_species,
+    LABEL_GAP["Species"]
+)
+
+for n in selected_species:
+
+    xx = n["x"] + bar_fraction + 0.032
+    yy = species_pos[n["key"]]
+
+    add_leader(n, yy, xx)
+
+    add_text(
+        n["name"],
+        xx, yy,
+        fontsize=FONT["Species"],
+        italic=True
+    )
+
+
+# 图例
+fig.add_annotation(
+    x=0.99,
+    y=-0.044,
+    xref="paper",
+    yref="paper",
+    showarrow=False,
+    xanchor="right",
+    text=(
+        "Gold: 80 selected representative species"
+        "  |  Gray: 87 other species"
+    ),
+    font=dict(
+        family="Arial",
+        size=18,
+        color="#555555"
+    )
+)
+
+
+# ==================================================
+# 7. 导出
+# ==================================================
+
+fig.write_html(OUTPUT + ".html")
+
+try:
+    fig.write_image(OUTPUT + ".png")
+    fig.write_image(OUTPUT + ".pdf")
+    fig.write_image(OUTPUT + ".svg")
+
+except Exception as e:
+    print("Static image export failed:", e)
+
+print("Done!")
+print("Species:", len(df))
+print("Genera:", len(genera))
+print("Subfamilies:", len(subfamilies))
+print("Representatives:", len(selected_species))
+
+python make_fabaceae_sankey_refstyle.py
+
+#第三版
+python -m pip install pandas openpyxl matplotlib
+vim make_fabaceae_morandi.py
+
+from pathlib import Path as FilePath
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.path import Path
+from matplotlib.patches import PathPatch, Rectangle
+
+# Place this script next to the source Excel workbook.
+BASE = FilePath(__file__).resolve().parent
+FILE = BASE / 'Fabaceae_species_information_75actual_updated.xlsx'
+OUT = BASE / 'Fabaceae_taxonomic_morandi'
+
+PALETTE = {
+    'Papilionoideae': '#B3C2AE',
+    'Caesalpinioideae': '#D2AB98',
+    'Cercidoideae': '#B9A5BE',
+    'Detarioideae': '#8FAFA7',
+    'Dialioideae': '#C8BE99',
+}
+ROOT = '#61776A'
+SELECTED = '#B59B72'
+OTHER = '#D4D8D7'
+UNIT = 0.00265
+X = {'Family':0.03, 'Subfamily':0.235, 'Genus':0.535, 'Species':0.800}
+NW = {'Family':0.018, 'Subfamily':0.019, 'Genus':0.017, 'Species':0.014}
+GAP = {'Family':0, 'Subfamily':0.040, 'Genus':0.0045, 'Species':0.0029}
+SFORDER = ['Papilionoideae', 'Caesalpinioideae', 'Detarioideae', 'Cercidoideae', 'Dialioideae']
+plt.rcParams.update({'font.family': 'DejaVu Sans', 'pdf.fonttype': 42, 'svg.fonttype': 'none'})
+
+df = pd.read_excel(FILE, sheet_name='物种综合信息')
+df=df[['亚科','属','物种','项目代表物种（80属）']].dropna(subset=['亚科','属','物种']).copy()
+for c in df.columns:
+    df[c]=df[c].astype(str).str.strip()
+df['selected']=df['项目代表物种（80属）'].eq('是')
+assert len(df)==167 and df['物种'].is_unique and df['selected'].sum()==80
+df['亚科'] = pd.Categorical(df['亚科'], categories=SFORDER, ordered=True)
+df=df.sort_values(['亚科','属','物种']).reset_index(drop=True)
+# selected species near center of each genus, as in original figure workflow
+parts=[]
+for _,g in df.groupby(['亚科','属'], sort=False, observed=True):
+    chosen=g[g.selected]
+    others=g[~g.selected]
+    mid=len(others)//2
+    parts.append(pd.concat([others.iloc[:mid],chosen,others.iloc[mid:]]))
+df=pd.concat(parts,ignore_index=True)
+assert df.groupby(['亚科','属'], observed=True)['selected'].sum().eq(1).all()
+
+# Build keys and correct species-count nodes
+count = {('F','Fabaceae'):len(df)}
+sub = list(df.groupby('亚科', sort=False, observed=True))
+genera = list(df.groupby(['亚科','属'], sort=False, observed=True))
+for sf,g in sub:
+    count[('S',sf)] = len(g)
+for (sf,genus),g in genera:
+    count[('G',sf,genus)] = len(g)
+for row in df.itertuples():
+    count[('P',row.物种)] = 1
+keys = {
+    'Family':[('F','Fabaceae')],
+    'Subfamily':[('S',sf) for sf,g in sub],
+    'Genus':[('G',sf,genus) for (sf,genus),g in genera],
+    'Species':[('P',row.物种) for row in df.itertuples()],
+}
+# Each layer separately packed, while node height stays exactly species-count * UNIT.
+geom={}
+for layer,node_keys in keys.items():
+    gap=GAP[layer]
+    extent=sum(count[k]*UNIT for k in node_keys)+gap*(len(node_keys)-1)
+    if extent>=.99: raise RuntimeError(f'Layer {layer} exceeds canvas: {extent}')
+    top=(1-extent)/2
+    for key in node_keys:
+        h=count[key]*UNIT
+        geom[key]={'left':X[layer], 'right':X[layer]+NW[layer], 'top':top, 'bottom':top+h, 'middle':top+h/2, 'height':h}
+        top += h+gap
+
+fig, ax=plt.subplots(figsize=(22,12.5))
+fig.patch.set_facecolor('white')
+ax.set_facecolor('white')
+ax.set_xlim(0,1.04)
+ax.set_ylim(1.025,-.073)
+ax.axis('off')
+
+def ribbon(x0,t0,b0,x1,t1,b1,color,alpha=0.3,curvature=0.43):
+    dx=x1-x0
+    c0=x0+dx*curvature
+    c1=x1-dx*curvature
+    verts=[(x0,t0),(c0,t0),(c1,t1),(x1,t1),
+           (x1,b1),(c1,b1),(c0,b0),(x0,b0),(x0,t0)]
+    codes=[Path.MOVETO,Path.CURVE4,Path.CURVE4,Path.CURVE4,
+           Path.LINETO,Path.CURVE4,Path.CURVE4,Path.CURVE4,Path.CLOSEPOLY]
+    ax.add_patch(PathPatch(Path(verts,codes),facecolor=color,edgecolor='none',alpha=alpha,zorder=1))
+
+# Family -> subfamilies
+root=geom[('F','Fabaceae')]
+root_offset=root['top']
+for sf,g in sub:
+    dest=geom[('S',sf)]
+    w=len(g)*UNIT
+    ribbon(root['right'],root_offset,root_offset+w,dest['left'],dest['top'],dest['bottom'],PALETTE[sf],.43)
+    root_offset+=w
+
+# Subfamily -> genera
+sf_source={sf:geom[('S',sf)]['top'] for sf,g in sub}
+for (sf,genus),g in genera:
+    src=geom[('S',sf)]
+    dest=geom[('G',sf,genus)]
+    w=len(g)*UNIT
+    offset=sf_source[sf]
+    ribbon(src['right'],offset,offset+w,dest['left'],dest['top'],dest['bottom'],PALETTE[sf],.31)
+    sf_source[sf] += w
+
+# Genus -> species; groups order follows original dataframe
+last={} 
+for (sf,genus),g in genera:
+    last[(sf,genus)] = geom[('G',sf,genus)]['top']
+for row in df.itertuples():
+    sf,genus,sp = row.亚科,row.属,row.物种
+    src=geom[('G',sf,genus)]
+    dest=geom[('P',sp)]
+    t=last[(sf,genus)]
+    ribbon(src['right'],t,t+UNIT,dest['left'],dest['top'],dest['bottom'],SELECTED if row.selected else OTHER,.72 if row.selected else .32,.47)
+    last[(sf,genus)]+=UNIT
+
+# Node bars
+ax.add_patch(Rectangle((root['left'],root['top']),NW['Family'],root['height'],color=ROOT,zorder=3))
+for sf,g in sub:
+    nd=geom[('S',sf)]
+    ax.add_patch(Rectangle((nd['left'],nd['top']),NW['Subfamily'],nd['height'],color=PALETTE[sf],zorder=3))
+for (sf,genus),g in genera:
+    nd=geom[('G',sf,genus)]
+    ax.add_patch(Rectangle((nd['left'],nd['top']),NW['Genus'],nd['height'],color=PALETTE[sf],zorder=3))
+for row in df.itertuples():
+    nd=geom[('P',row.物种)]
+    ax.add_patch(Rectangle((nd['left'],nd['top']),NW['Species'],nd['height'],color=SELECTED if row.selected else OTHER,zorder=3))
+
+# Spread labels only; labels are separate from node/ribbon order
+# (to avoid misrepresenting values by changing node thickness).
+def spread(geoms, min_gap, lo=.01, hi=.99):
+    pairs=sorted(geoms.items(),key=lambda kv:kv[1]['middle'])
+    yy=[n['middle'] for k,n in pairs]
+    for i in range(1,len(yy)):
+        yy[i]=max(yy[i],yy[i-1]+min_gap)
+    if yy[-1]>hi:
+        shift=yy[-1]-hi
+        yy=[v-shift for v in yy]
+    for i in range(len(yy)-2,-1,-1):
+        yy[i]=min(yy[i],yy[i+1]-min_gap)
+    if yy[0]<lo:
+        shift=lo-yy[0]
+        yy=[v+shift for v in yy]
+    return {key:val for (key,_),val in zip(pairs, yy)}
+
+# Section titles
+for layer in ['Family','Subfamily','Genus','Species']:
+    ax.text(X[layer],-.040,layer,ha='left',va='center',fontsize=16,fontweight='bold',color='#343837',zorder=10)
+
+# Family total
+ax.text((root['left']+root['right'])/2,root['middle'],'167',color='white',fontsize=12,fontweight='bold',ha='center',va='center',zorder=10)
+ax.text(root['right']+.007,root['middle'],'Fabaceae',fontsize=12.5,ha='left',va='center',color='#323536',fontweight='bold',zorder=10,bbox=dict(facecolor='white',alpha=.75,edgecolor='none',pad=.3))
+
+# Subfamilies
+for sf,g in sub:
+    nd=geom[('S',sf)]
+    if len(g)>=4:
+        csize = 7.0 if len(g)==4 else 9.3
+        ax.text(nd['left']+NW['Subfamily']/2,nd['middle'],str(len(g)),ha='center',va='center',fontsize=csize,weight='bold',color='#26302d',zorder=10)
+    ngen=g['属'].nunique()
+    name=f'{sf} ({ngen} genera)' if len(g)>=4 else f'{sf} ({len(g)} species; {ngen} genera)'
+    ax.text(nd['right']+.007,nd['middle'],name,fontsize=10.7,color='#343736',ha='left',va='center',zorder=10,bbox=dict(facecolor='white',alpha=.78,edgecolor='none',pad=.2))
+
+# Genera text separated and counts inside sufficiently tall nodes
+this_geom={('G',sf,genus):geom[('G',sf,genus)] for (sf,genus),g in genera}
+gen_ys=spread(this_geom, min_gap=.01075)
+for (sf,genus),g in genera:
+    key=('G',sf,genus)
+    nd=geom[key]
+    ylab=gen_ys[key]
+    if abs(ylab-nd['middle'])>.005:
+        ax.plot([nd['right']+.002,nd['right']+.013],[nd['middle'],ylab],color='#ADB0AB',alpha=.6,lw=.55,zorder=4)
+    if len(g)>=4:
+        num_size = 7.0 if len(g)==4 else 7.6
+        ax.text(nd['left']+NW['Genus']/2,nd['middle'],str(len(g)),ha='center',va='center',fontsize=num_size,weight='bold',color='#2C3431',zorder=10)
+        label=genus
+    else:
+        label=f'{genus} ({len(g)})'
+    ax.text(nd['right']+.013,ylab,label,fontsize=8.5,style='italic',ha='left',va='center',color='#2C3230',zorder=10,bbox=dict(facecolor='white',alpha=.88,edgecolor='none',pad=.1))
+
+selected_keys={('P',row.物种):geom[('P',row.物种)] for row in df.itertuples() if row.selected}
+sel_y=spread(selected_keys,min_gap=.0109)
+for row in df.itertuples():
+    if not row.selected: continue
+    key=('P',row.物种)
+    nd=geom[key]
+    yy=sel_y[key]
+    if abs(nd['middle']-yy)>.002:
+        ax.plot([nd['right']+.001,nd['right']+.014],[nd['middle'],yy],color='#B0B5B4',alpha=.5,lw=.52,zorder=4)
+    ax.text(nd['right']+.017,yy,row.物种,ha='left',va='center',fontsize=9.2,style='italic',color='#2C3230',zorder=10)
+
+ax.text(.03,1.002,'Node height and ribbon width are proportional to the number of collected species.',fontsize=9,color='#737B76',zorder=10)
+ax.plot([.65,.668],[1.003,1.003],color=SELECTED,lw=3,solid_capstyle='round',zorder=8)
+ax.text(.671,1.003,'Selected representative species (n=80)',fontsize=9.0,va='center',color='#5F6462',zorder=10)
+ax.plot([.65,.668],[1.018,1.018],color=OTHER,lw=3,solid_capstyle='round',zorder=8)
+ax.text(.671,1.018,'Other collected species (n=87)',fontsize=9.0,va='center',color='#5F6462',zorder=10)
+
+fig.subplots_adjust(left=.018,right=.991,top=.975,bottom=.018)
+fig.savefig(str(OUT)+'.png',dpi=300,facecolor='white')
+fig.savefig(str(OUT)+'.pdf',facecolor='white')
+fig.savefig(str(OUT)+'.svg',facecolor='white')
+plt.close(fig)
+print('done',OUT)
+
+python make_fabaceae_morandi.py
