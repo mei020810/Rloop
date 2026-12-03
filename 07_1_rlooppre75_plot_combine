@@ -1,2 +1,737 @@
-
+cd /data/mshe/deepRloopPro_data/rlooppre_75
+conda activate tidyverse
 vim plot_rloop_69_combined.R
+
+#!/usr/bin/env Rscript
+library(tidyverse)
+library(patchwork)
+
+# ==================================================
+# 1. 输入文件
+# ==================================================
+
+summary_file <- "rloop_summary_69_extended.tsv"
+
+mapping_file <- paste0(
+  "/data/mshe/deepRloopPro_data/legume_phylogeny/06_orthofinder/final_tree/",
+  "legume75_subfamily_mapping.tsv"
+)
+
+# ==================================================
+# 2. 亚科配色（莫兰迪色系）
+# ==================================================
+
+subfam_cols <- c(
+  "Papilionoideae"   = "#B3C2AE",
+  "Caesalpinioideae" = "#D2AB98",
+  "Cercidoideae"     = "#B9A5BE",
+  "Detarioideae"     = "#8FAFA7",
+  "Dialioideae"      = "#C8BE99"
+)
+
+# ==================================================
+# 3. 读取R-loop统计数据
+# ==================================================
+
+df <- read_tsv(
+  summary_file,
+  show_col_types = FALSE
+) %>%
+  select(
+    Species,
+    Coverage_percent,
+    Density_per_100Mb,
+    Mean_length_bp
+  )
+
+# 统一物种名称格式
+normalize_species <- function(x) {
+  x %>%
+    str_replace_all("_", " ") %>%
+    str_squish()
+}
+
+df <- df %>%
+  mutate(
+    Species = normalize_species(Species)
+  )
+
+# ==================================================
+# 4. 读取亚科对应表
+# ==================================================
+
+mapping <- read_tsv(
+  mapping_file,
+  col_names = FALSE,
+  col_types = cols(.default = col_character()),
+  show_col_types = FALSE
+) %>%
+  transmute(
+    Species = normalize_species(X1),
+    Subfamily = str_trim(X2)
+  ) %>%
+  filter(Subfamily %in% names(subfam_cols)) %>%
+  distinct()
+
+# 检查物种是否存在重复分类
+stopifnot(!anyDuplicated(mapping$Species))
+
+# 合并R-loop统计和亚科信息
+df <- left_join(df, mapping, by = "Species")
+
+# 检查是否存在未匹配物种
+if (anyNA(df$Subfamily)) {
+  print(df %>% filter(is.na(Subfamily)))
+  stop("Some species have no subfamily information.")
+}
+
+stopifnot(
+  nrow(df) == 69,
+  !anyDuplicated(df$Species),
+  all(is.finite(df$Coverage_percent)),
+  all(is.finite(df$Density_per_100Mb)),
+  all(is.finite(df$Mean_length_bp))
+)
+
+cat("Species:", nrow(df), "\n")
+print(table(df$Subfamily))
+
+# ==================================================
+# 5. 按覆盖比例统一排序
+# ==================================================
+
+df <- df %>%
+  arrange(desc(Coverage_percent), Species) %>%
+  mutate(
+    Rank = row_number(),
+
+    # 密度以千为单位，减少横坐标文字长度
+    Density_k = Density_per_100Mb / 1000,
+
+    Subfamily = factor(
+      Subfamily,
+      levels = names(subfam_cols)
+    )
+  )
+
+# 左侧35个物种
+left_df <- df %>%
+  slice(1:35) %>%
+  mutate(Row = row_number())
+
+# 右侧34个物种
+right_df <- df %>%
+  slice(36:69) %>%
+  mutate(Row = row_number())
+
+# ==================================================
+# 6. 设置统一坐标轴范围
+# ==================================================
+
+cov_max <- ceiling(
+  max(df$Coverage_percent) / 10
+) * 10
+
+den_max <- ceiling(
+  max(df$Density_k) / 10
+) * 10
+
+len_max <- ceiling(
+  max(df$Mean_length_bp) / 250
+) * 250
+
+# ==================================================
+# 7. 定义绘图函数
+# ==================================================
+
+make_panel <- function(
+  data,
+  metric,
+  axis_label,
+  xmax,
+  xbreaks,
+  show_species = FALSE,
+  group_title = NULL
+) {
+
+  p <- ggplot(
+    data,
+    aes(
+      x = .data[[metric]],
+      y = Row,
+      fill = Subfamily
+    )
+  ) +
+
+    geom_col(
+      orientation = "y",
+      width = 0.78
+    ) +
+
+    scale_fill_manual(
+      values = subfam_cols,
+      drop = FALSE
+    ) +
+
+    # 两组都使用35行空间
+    scale_y_reverse(
+      limits = c(35.5, 0.5),
+      breaks = data$Row,
+      labels = data$Species,
+      expand = expansion(mult = 0)
+    ) +
+
+    scale_x_continuous(
+      limits = c(0, xmax),
+      breaks = xbreaks,
+      expand = expansion(mult = c(0, 0.025))
+    ) +
+
+    labs(
+      title = group_title,
+      x = axis_label,
+      y = NULL,
+      fill = "Subfamily"
+    ) +
+
+    theme_bw(base_size = 11) +
+
+    theme(
+      plot.title = element_text(
+        face = "bold",
+        size = 13
+      ),
+
+      axis.text.y = element_text(
+        size = 9.5,
+        face = "italic",
+        colour = "#222222"
+      ),
+
+      axis.text.x = element_text(
+        size = 9,
+        colour = "#222222"
+      ),
+
+      axis.title.x = element_text(
+        size = 10,
+        face = "bold"
+      ),
+
+      axis.ticks.y = element_blank(),
+
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor = element_blank(),
+
+      panel.grid.major.x = element_line(
+        colour = "#E7E7E7",
+        linewidth = 0.3
+      ),
+
+      panel.border = element_rect(
+        colour = "#777777",
+        linewidth = 0.4
+      ),
+
+      legend.position = "bottom",
+
+      legend.text = element_text(size = 10),
+
+      plot.margin = margin(
+        3, 4, 3, 4
+      )
+    )
+
+  # 只有每组第一张图显示物种名称
+  if (!show_species) {
+    p <- p + theme(
+      axis.text.y = element_blank()
+    )
+  }
+
+  return(p)
+}
+
+# ==================================================
+# 8. 左侧三个指标
+# ==================================================
+
+p1 <- make_panel(
+  left_df,
+  "Coverage_percent",
+  "Coverage (%)",
+  cov_max,
+  seq(0, cov_max, 10),
+  show_species = TRUE,
+  group_title = "Rank 1-35"
+)
+
+p2 <- make_panel(
+  left_df,
+  "Density_k",
+  "Density\n(1,000 events / 100 Mb)",
+  den_max,
+  seq(0, den_max, 10)
+)
+
+p3 <- make_panel(
+  left_df,
+  "Mean_length_bp",
+  "Mean length (bp)",
+  len_max,
+  seq(0, len_max, 500)
+)
+
+# ==================================================
+# 9. 右侧三个指标
+# ==================================================
+
+p4 <- make_panel(
+  right_df,
+  "Coverage_percent",
+  "Coverage (%)",
+  cov_max,
+  seq(0, cov_max, 10),
+  show_species = TRUE,
+  group_title = "Rank 36-69"
+)
+
+p5 <- make_panel(
+  right_df,
+  "Density_k",
+  "Density\n(1,000 events / 100 Mb)",
+  den_max,
+  seq(0, den_max, 10)
+)
+
+p6 <- make_panel(
+  right_df,
+  "Mean_length_bp",
+  "Mean length (bp)",
+  len_max,
+  seq(0, len_max, 500)
+)
+
+# ==================================================
+# 10. 组合六张图，仅保留一套完整图例
+# ==================================================
+
+p1 <- p1 + guides(fill = "none")
+p2 <- p2 + guides(fill = "none")
+p3 <- p3 + guides(fill = "none")
+p5 <- p5 + guides(fill = "none")
+p6 <- p6 + guides(fill = "none")
+
+# 右侧覆盖比例图包含全部5个亚科，保留其图例
+p4 <- p4 + guides(
+  fill = guide_legend(nrow = 1, byrow = TRUE)
+)
+
+final_plot <- (
+  p1 + p2 + p3 +
+    plot_spacer() +
+    p4 + p5 + p6
+) +
+  plot_layout(
+    nrow = 1,
+    widths = c(1, 1, 1, 0.18, 1, 1, 1),
+    guides = "collect"
+  ) &
+  theme(
+    legend.position = "bottom",
+    legend.box.just = "center",
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 11)
+  )
+
+# ==================================================
+# 11. 保存
+# ==================================================
+
+outdir <- "rloop_plots_69_final"
+dir.create(outdir, showWarnings = FALSE)
+
+ggsave(
+  file.path(outdir,"Rloop_69species_combined.pdf"),
+  final_plot,
+  width = 16,
+  height = 9,
+  units = "in",
+  bg = "white"
+)
+
+ggsave(
+  file.path(outdir,"Rloop_69species_combined.png"),
+  final_plot,
+  width = 16,
+  height = 9,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
+
+# 保存统一排序后的数据
+write_tsv(
+  df,
+  file.path(outdir,"Rloop_69species_coverage_ranked.tsv")
+)
+
+cat("All plots saved.\n")
+
+Rscript plot_rloop_69_combined.R
+
+
+Rscript - <<'RS'
+
+library(ggplot2)
+library(ggrepel)
+library(patchwork)
+
+# ============================================================
+# 1. 读取数据
+# ============================================================
+
+df <- read.delim(
+  "rloop_summary_69_extended.tsv",
+  stringsAsFactors = FALSE
+)
+
+tax <- read.delim(
+  "/data/mshe/deepRloopPro_data/legume_phylogeny/06_orthofinder/final_tree/legume75_subfamily_mapping.tsv",
+  stringsAsFactors = FALSE
+)
+
+outdir <- "rloop_plots_69_final"
+dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
+
+# ============================================================
+# 2. 匹配亚科信息
+# ============================================================
+
+norm <- function(x) {
+  x <- gsub(" ", "_", trimws(x), fixed = TRUE)
+  sub("^([^_]+_[^_]+).*", "\\1", x)
+}
+
+df$Species_key <- norm(df$Species)
+
+df$Subfamily <- tax$Subfamily[
+  match(df$Species_key, norm(tax$Species))
+]
+
+df$Species_label <- gsub("_", " ", df$Species_key)
+
+stopifnot(
+  nrow(df) == 69,
+  !anyDuplicated(df$Species_key),
+  !anyDuplicated(norm(tax$Species)),
+  !anyNA(df$Subfamily)
+)
+
+# ============================================================
+# 3. 基因组大小和GC含量
+# ============================================================
+
+# 实际参与预测的主染色体序列总长度
+df$Genome_Gb <- df$Genome_bp / 1e9
+
+df$GC_percent <- ifelse(
+  df$GC_content_main_chr <= 1,
+  df$GC_content_main_chr * 100,
+  df$GC_content_main_chr
+)
+
+stopifnot(
+  all(is.finite(df$Genome_Gb)),
+  all(df$Genome_Gb > 0),
+  all(is.finite(df$GC_percent)),
+  all(is.finite(df$Coverage_percent))
+)
+
+# ============================================================
+# 4. 保留原来的亚科配色
+# ============================================================
+
+groups <- c(
+  "Cercidoideae",
+  "Dialioideae",
+  "Detarioideae",
+  "Caesalpinioideae",
+  "Papilionoideae"
+)
+
+stopifnot(all(df$Subfamily %in% groups))
+
+df$Subfamily <- factor(
+  df$Subfamily,
+  levels = groups
+)
+
+palette <- setNames(
+  grDevices::hcl.colors(length(groups), "Dark 3"),
+  groups
+)
+
+# ============================================================
+# 5. Spearman相关系数
+# ============================================================
+
+stats <- data.frame(
+  Comparison = c(
+    "Analyzed chromosome length",
+    "GC content"
+  ),
+  Spearman_rho = c(
+    cor(
+      df$Genome_Gb,
+      df$Coverage_percent,
+      method = "spearman"
+    ),
+    cor(
+      df$GC_percent,
+      df$Coverage_percent,
+      method = "spearman"
+    )
+  )
+)
+
+print(stats, row.names = FALSE)
+
+subtitle_text <- function(i) {
+  sprintf(
+    "Spearman rho = %.3f",
+    stats$Spearman_rho[i]
+  )
+}
+
+# ============================================================
+# 6. 分别选择各指标最高3个和最低2个物种
+# ============================================================
+
+mark_extremes <- function(data, xvar) {
+
+  idx <- order(
+    data[[xvar]],
+    decreasing = TRUE
+  )
+
+  selected <- c(
+    head(idx, 3),
+    tail(idx, 2)
+  )
+
+  data$Plot_label <- ""
+
+  data$Plot_label[selected] <-
+    data$Species_label[selected]
+
+  cat("\n=== Selected species:", xvar, "===\n")
+
+  print(
+    data[selected, c(
+      "Species_label",
+      xvar,
+      "Coverage_percent"
+    )],
+    row.names = FALSE
+  )
+
+  return(data)
+}
+
+# ============================================================
+# 7. 统一散点图绘图函数
+# ============================================================
+
+make_plot <- function(xvar, xlab, title_text, stat_row) {
+
+  plot_df <- mark_extremes(df, xvar)
+
+  label_df <- plot_df[
+    plot_df$Plot_label != "", 
+  ]
+
+  ggplot(
+    plot_df,
+    aes(
+      x = .data[[xvar]],
+      y = Coverage_percent,
+      color = Subfamily
+    )
+  ) +
+
+    # 全部69个物种
+    geom_point(
+      size = 3,
+      alpha = 0.85
+    ) +
+
+    # 为需要标注的5个物种添加黑色外圈
+    geom_point(
+      data = label_df,
+      shape = 1,
+      size = 4.2,
+      stroke = 0.7,
+      color = "black",
+      show.legend = FALSE
+    ) +
+
+    # 物种名称及引线
+    geom_text_repel(
+      aes(label = Plot_label),
+      size = 4,
+      fontface = "italic",
+      color = "black",
+      max.overlaps = Inf,
+
+      box.padding = 0.6,
+      point.padding = 0.5,
+
+      force = 2,
+      force_pull = 0.5,
+
+      min.segment.length = 0,
+      segment.color = "grey30",
+      segment.size = 0.45,
+      segment.alpha = 1,
+
+      max.time = 15,
+      max.iter = 100000,
+      seed = 42,
+
+      show.legend = FALSE
+    ) +
+
+    scale_color_manual(
+      values = palette,
+      drop = FALSE
+    ) +
+
+    scale_y_continuous(
+      breaks = seq(0, 30, 5),
+      expand = expansion(mult = c(0.10, 0.13))
+    ) +
+
+    labs(
+      title = title_text,
+      subtitle = subtitle_text(stat_row),
+      x = xlab,
+      y = "Union R-loop coverage (%)",
+      color = "Subfamily"
+    ) +
+
+    guides(
+      color = guide_legend(
+        nrow = 1,
+        override.aes = list(size = 4)
+      )
+    ) +
+
+    theme_bw(base_size = 14) +
+
+    theme(
+      plot.title = element_text(
+        face = "bold",
+        size = 17
+      ),
+
+      plot.subtitle = element_text(size = 14),
+
+      axis.title = element_text(size = 15),
+
+      axis.text = element_text(
+        size = 13,
+        color = "black"
+      ),
+
+      panel.grid.minor = element_blank(),
+
+      legend.position = "bottom",
+      legend.title = element_text(size = 13),
+      legend.text = element_text(size = 12),
+
+      plot.margin = margin(10, 12, 10, 12)
+    )
+}
+
+# ============================================================
+# 8. A：实际参与预测的染色体总长度
+# ============================================================
+
+p_size <- make_plot(
+  xvar = "Genome_Gb",
+  xlab = "Analyzed chromosome length (Gb; log10 scale)",
+  title_text = "A. Analyzed chromosome length",
+  stat_row = 1
+) +
+
+  scale_x_log10(
+    breaks = c(
+      0.1, 0.2, 0.5, 1,
+      2, 5, 10, 20
+    ),
+    labels = function(x) {
+      format(x, scientific = FALSE, trim = TRUE)
+    },
+    expand = expansion(mult = c(0.05, 0.08))
+  )
+
+# ============================================================
+# 9. B：GC含量
+# ============================================================
+
+p_gc <- make_plot(
+  xvar = "GC_percent",
+  xlab = "GC content (%)",
+  title_text = "B. GC content",
+  stat_row = 2
+) +
+
+  scale_x_continuous(
+    expand = expansion(mult = c(0.05, 0.08))
+  ) +
+
+  # 避免重复图例和纵坐标标题
+  guides(color = "none") +
+  theme(axis.title.y = element_blank())
+
+# ============================================================
+# 10. 两张图左右合并
+# ============================================================
+
+combined <- (p_size + p_gc) +
+
+  plot_layout(
+    ncol = 2,
+    widths = c(1, 1),
+    guides = "collect"
+  ) &
+
+  theme(legend.position = "bottom")
+
+# ============================================================
+# 11. 仅保存组合图
+# ============================================================
+
+ggsave(
+  file.path(outdir, "Genome_features_vs_coverage.pdf"),
+  combined,
+  width = 16,
+  height = 7.5,
+  units = "in",
+  bg = "white"
+)
+
+ggsave(
+  file.path(outdir, "Genome_features_vs_coverage.png"),
+  combined,
+  width = 16,
+  height = 7.5,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
+
+cat("\n[PASS] Combined plot generated.\n")
+
+RS
