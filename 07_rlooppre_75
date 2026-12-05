@@ -1687,3 +1687,989 @@ head -n 1 rloop_summary_69.tsv
 tail -n +2 rloop_summary_69.tsv |
 sort -t $'\t' -k10,10nr |
 head -n 10
+
+#作图
+vim plot_rloop_69_final.R 
+#!/usr/bin/env Rscript
+
+# ============================================================
+# 69 species R-loop comparative plots
+#
+# 输入：
+#   rloop_summary_69_extended.tsv
+#   legume75_subfamily_mapping.tsv
+#
+# 输出：
+#   01 R-loop coverage ranking
+#   02 R-loop density ranking
+#   03 Mean R-loop length ranking
+#   04 Assembly size vs R-loop coverage
+#   05 GC content vs R-loop coverage
+#   spearman_tests_69.tsv
+#
+# 只绘图和进行相关性检验，不重新计算BED或FASTA。
+# ============================================================
+
+args <- commandArgs(trailingOnly = TRUE)
+
+input <- if (length(args) >= 1) {
+  args[1]
+} else {
+  "rloop_summary_69_extended.tsv"
+}
+
+outdir <- if (length(args) >= 2) {
+  args[2]
+} else {
+  "rloop_plots_69_final"
+}
+
+# ============================================================
+# 1. 寻找75物种分类映射表
+# ============================================================
+
+map_candidates <- c(
+  "legume75_subfamily_mapping.tsv",
+  "06_orthofinder/final_tree/legume75_subfamily_mapping.tsv",
+  "../legume_phylogeny/06_orthofinder/final_tree/legume75_subfamily_mapping.tsv",
+  "/data/mshe/deepRloopPro_data/legume_phylogeny/06_orthofinder/final_tree/legume75_subfamily_mapping.tsv"
+)
+
+if (length(args) >= 3) {
+
+  map_file <- args[3]
+
+} else {
+
+  hits <- map_candidates[file.exists(map_candidates)]
+
+  map_file <- if (length(hits) > 0) {
+    hits[1]
+  } else {
+    NA_character_
+  }
+}
+
+# ============================================================
+# 2. 加载R包
+# ============================================================
+
+for (pkg in c("ggplot2", "ggrepel")) {
+
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    stop(
+      "缺少R包: ", pkg,
+      "\n请安装: install.packages('", pkg, "')"
+    )
+  }
+}
+
+suppressPackageStartupMessages({
+  library(ggplot2)
+})
+
+if (!file.exists(input)) {
+  stop("找不到扩展统计表: ", input)
+}
+
+if (is.na(map_file) || !file.exists(map_file)) {
+  stop("找不到75物种分类表，请将路径作为第三个参数")
+}
+
+dir.create(
+  outdir,
+  showWarnings = FALSE,
+  recursive = TRUE
+)
+
+# ============================================================
+# 3. 读取TSV
+# ============================================================
+
+read_tsv <- function(path) {
+
+  read.delim(
+    path,
+    header = TRUE,
+    sep = "\t",
+    quote = "",
+    comment.char = "",
+    check.names = FALSE,
+    stringsAsFactors = FALSE,
+    fileEncoding = "UTF-8"
+  )
+}
+
+# 将物种名称统一为 Genus_species
+# 兼容带组装编号的名称
+
+normalize_species <- function(x) {
+
+  x <- gsub(
+    "[[:space:]]+",
+    "_",
+    trimws(as.character(x))
+  )
+
+  vapply(
+    strsplit(x, "_", fixed = TRUE),
+    function(z) {
+      if (length(z) >= 2) {
+        paste(z[1:2], collapse = "_")
+      } else {
+        NA_character_
+      }
+    },
+    character(1)
+  )
+}
+
+# 兼容分类表中的大小写和列名差异
+
+find_col <- function(tab, possible) {
+
+  clean <- function(x) {
+    tolower(gsub("[^a-z0-9]", "", x))
+  }
+
+  n <- clean(names(tab))
+
+  for (cand in possible) {
+
+    j <- which(n == clean(cand))
+
+    if (length(j) > 0) {
+      return(names(tab)[j[1]])
+    }
+  }
+
+  NA_character_
+}
+
+# ============================================================
+# 4. 读取69物种统计表
+# ============================================================
+
+df <- read_tsv(input)
+
+required <- c(
+  "Species",
+  "Coverage_percent",
+  "Density_per_100Mb",
+  "Mean_length_bp",
+  "Assembly_bp",
+  "GC_content_main_chr"
+)
+
+missing <- setdiff(required, names(df))
+
+if (length(missing) > 0) {
+  stop(
+    "扩展统计表缺少列: ",
+    paste(missing, collapse = ", ")
+  )
+}
+
+if (anyDuplicated(df$Species)) {
+  stop("扩展表中存在重复物种")
+}
+
+if (nrow(df) != 69) {
+  warning(
+    "当前物种数量为 ",
+    nrow(df),
+    "，不是69"
+  )
+}
+
+# 数值转换
+for (nm in required[-1]) {
+  df[[nm]] <- suppressWarnings(
+    as.numeric(df[[nm]])
+  )
+}
+
+# 核心指标检查
+core <- c(
+  "Coverage_percent",
+  "Density_per_100Mb",
+  "Mean_length_bp",
+  "Assembly_bp"
+)
+
+for (nm in core) {
+
+  if (any(!is.finite(df[[nm]]))) {
+    stop("核心指标包含缺失或无效数值: ", nm)
+  }
+}
+
+if (any(df$Assembly_bp <= 0)) {
+  stop("Assembly_bp必须大于0")
+}
+
+if (any(
+  df$Coverage_percent < 0 |
+  df$Coverage_percent > 100
+)) {
+  stop("Coverage_percent不在0-100范围内")
+}
+
+# 物种名称
+df$species_key <- normalize_species(df$Species)
+
+if (
+  anyNA(df$species_key) ||
+  anyDuplicated(df$species_key)
+) {
+  stop("物种名称无法唯一匹配")
+}
+
+df$species_label <- gsub(
+  "_",
+  " ",
+  df$species_key,
+  fixed = TRUE
+)
+
+# 完整组装大小：bp转换为Gb
+df$Assembly_Gb <- df$Assembly_bp / 1e9
+
+# GC含量：转换为百分比
+gc <- df$GC_content_main_chr
+
+df$GC_percent <- ifelse(
+  is.na(gc),
+  NA_real_,
+  ifelse(gc <= 1, gc * 100, gc)
+)
+
+if (any(
+  is.finite(df$GC_percent) &
+  (
+    df$GC_percent < 0 |
+    df$GC_percent > 100
+  )
+)) {
+  stop("GC含量存在超出合理范围的数值")
+}
+
+# ============================================================
+# 5. 读取亚科和主要进化分支
+# ============================================================
+
+tax <- read_tsv(map_file)
+
+sp_col <- find_col(
+  tax,
+  c(
+    "Species",
+    "species_name",
+    "prefix",
+    "taxon",
+    "tip_label"
+  )
+)
+
+sf_col <- find_col(
+  tax,
+  c(
+    "Subfamily",
+    "subfamily_name",
+    "subfam"
+  )
+)
+
+br_col <- find_col(
+  tax,
+  c(
+    "major_branch",
+    "major_lineage",
+    "lineage",
+    "clade"
+  )
+)
+
+if (is.na(sp_col) || is.na(sf_col)) {
+
+  stop(
+    "分类表需要Species和Subfamily两列。\n",
+    "当前列名: ",
+    paste(names(tax), collapse = ", ")
+  )
+}
+
+tax$species_key <- normalize_species(
+  tax[[sp_col]]
+)
+
+tax <- tax[
+  !is.na(tax$species_key),
+  ,
+  drop = FALSE
+]
+
+# 检查重复分类
+for (
+  key in unique(
+    tax$species_key[
+      duplicated(tax$species_key)
+    ]
+  )
+) {
+
+  rows <- tax$species_key == key
+
+  if (
+    length(
+      unique(
+        as.character(tax[[sf_col]][rows])
+      )
+    ) != 1
+  ) {
+    stop("同一物种的亚科分类冲突: ", key)
+  }
+}
+
+tax <- tax[
+  !duplicated(tax$species_key),
+  ,
+  drop = FALSE
+]
+
+m <- match(
+  df$species_key,
+  tax$species_key
+)
+
+df$Subfamily <- trimws(
+  as.character(tax[[sf_col]][m])
+)
+
+df$Subfamily[
+  df$Subfamily %in% c("", "NA", "na", "NaN")
+] <- NA_character_
+
+if (anyNA(df$Subfamily)) {
+
+  stop(
+    "以下物种没有匹配到亚科:\n",
+    paste(
+      df$Species[is.na(df$Subfamily)],
+      collapse = "\n"
+    )
+  )
+}
+
+# 默认按照亚科着色
+df$Plot_group <- df$Subfamily
+
+group_title <- "Subfamily"
+
+# 如果有主要分支信息，优先恢复旧代码分组
+if (!is.na(br_col)) {
+
+  branch <- trimws(
+    as.character(tax[[br_col]][m])
+  )
+
+  invalid <- is.na(branch) |
+    branch %in% c(
+      "",
+      "NA",
+      "na",
+      "NaN",
+      "basal_non_papilionoid"
+    )
+
+  if (any(!invalid)) {
+
+    # 缺少主要分支信息的物种使用亚科
+    branch[invalid] <- df$Subfamily[invalid]
+
+    df$Plot_group <- branch
+
+    group_title <- "Subfamily / lineage"
+  }
+}
+
+# 原来代码中的主要分支排序
+old_order <- c(
+  "Cercidoideae",
+  "Dialioideae",
+  "Detarioideae",
+  "Mimoseae",
+  "Cassieae",
+  "genistoid",
+  "dalbergioid",
+  "IRLC",
+  "millettioid_phaseoloid"
+)
+
+groups <- unique(df$Plot_group)
+
+groups <- c(
+  intersect(old_order, groups),
+  sort(setdiff(groups, old_order))
+)
+
+df$Plot_group <- factor(
+  df$Plot_group,
+  levels = groups
+)
+
+# 每个分组固定颜色
+palette <- setNames(
+  grDevices::hcl.colors(
+    length(groups),
+    "Dark 3"
+  ),
+  groups
+)
+
+# ============================================================
+# 6. 绘图通用函数
+# ============================================================
+
+# 数字千分位
+fmt <- function(x) {
+
+  format(
+    x,
+    big.mark = ",",
+    trim = TRUE,
+    scientific = FALSE
+  )
+}
+
+# P值格式
+fmt_p <- function(x) {
+
+  if (is.na(x)) {
+    return("NA")
+  }
+
+  if (x < 0.001) {
+    return(
+      formatC(
+        x,
+        format = "e",
+        digits = 2
+      )
+    )
+  }
+
+  sprintf("%.3f", x)
+}
+
+# 保存PNG和PDF
+save_pair <- function(
+  p,
+  stem,
+  width,
+  height
+) {
+
+  ggsave(
+    file.path(
+      outdir,
+      paste0(stem, ".png")
+    ),
+    p,
+    width = width,
+    height = height,
+    dpi = 300,
+    limitsize = FALSE
+  )
+
+  ggsave(
+    file.path(
+      outdir,
+      paste0(stem, ".pdf")
+    ),
+    p,
+    width = width,
+    height = height,
+    limitsize = FALSE
+  )
+
+  message("[OK] ", stem)
+}
+
+# ============================================================
+# 7. 排序条形图函数
+# 每张图独立排序，独立横坐标
+# ============================================================
+
+plot_rank <- function(
+  metric,
+  title,
+  xlabel,
+  stem
+) {
+
+  d <- df[
+    order(
+      df[[metric]],
+      df$Species
+    ),
+    ,
+    drop = FALSE
+  ]
+
+  d$species_label <- factor(
+    d$species_label,
+    levels = d$species_label
+  )
+
+  p <- ggplot(
+    d,
+    aes(
+      x = .data[[metric]],
+      y = species_label,
+      fill = Plot_group
+    )
+  ) +
+
+    geom_col(
+      width = 0.75
+    ) +
+
+    scale_fill_manual(
+      values = palette,
+      drop = FALSE
+    ) +
+
+    scale_x_continuous(
+      labels = fmt,
+      expand = expansion(
+        mult = c(0, 0.05)
+      )
+    ) +
+
+    labs(
+      title = title,
+      x = xlabel,
+      y = NULL,
+      fill = group_title
+    ) +
+
+    theme_bw(
+      base_size = 12
+    ) +
+
+    theme(
+      plot.title = element_text(
+        face = "bold",
+        size = 14
+      ),
+
+      axis.text.y = element_text(
+        face = "italic",
+        size = 8.5
+      ),
+
+      panel.grid.major.y =
+        element_blank(),
+
+      panel.grid.minor =
+        element_blank(),
+
+      legend.position = "right"
+    )
+
+  save_pair(
+    p,
+    stem,
+    width = 12,
+    height = max(
+      19,
+      nrow(d) * 0.28 + 3
+    )
+  )
+}
+
+# ============================================================
+# 8. 图1：R-loop覆盖比例
+# ============================================================
+
+plot_rank(
+  "Coverage_percent",
+  "Predicted R-loop coverage across 69 legume species",
+  "Union R-loop coverage (%)",
+  "01_species_coverage"
+)
+
+# ============================================================
+# 9. 图2：R-loop密度
+# ============================================================
+
+plot_rank(
+  "Density_per_100Mb",
+  "Predicted R-loop density across 69 legume species",
+  "Strand-specific events per 100 Mb",
+  "02_species_density"
+)
+
+# ============================================================
+# 10. 图3：R-loop平均长度
+# ============================================================
+
+plot_rank(
+  "Mean_length_bp",
+  "Mean predicted R-loop length across 69 legume species",
+  "Mean strand-specific event length (bp)",
+  "03_species_mean_length"
+)
+
+# ============================================================
+# 11. Spearman相关性检验
+#
+# method = spearman
+# alternative = two.sided
+# exact = FALSE
+#
+# 检验结果：
+#   rho：秩相关系数
+#   P：双侧检验P值（近似法）
+#   BH q：多重检验校正
+# ============================================================
+
+spearman_one <- function(
+  xvar,
+  comparison
+) {
+
+  d <- df[
+    is.finite(df[[xvar]]) &
+    is.finite(df$Coverage_percent),
+    ,
+    drop = FALSE
+  ]
+
+  if (
+    nrow(d) < 3 ||
+    length(unique(d[[xvar]])) < 2 ||
+    length(unique(d$Coverage_percent)) < 2
+  ) {
+
+    return(
+      data.frame(
+        Comparison = comparison,
+        n = nrow(d),
+        Spearman_rho = NA_real_,
+        P_value = NA_real_
+      )
+    )
+  }
+
+  test <- suppressWarnings(
+    stats::cor.test(
+      d[[xvar]],
+      d$Coverage_percent,
+      method = "spearman",
+      alternative = "two.sided",
+      exact = FALSE
+    )
+  )
+
+  data.frame(
+    Comparison = comparison,
+    n = nrow(d),
+    Spearman_rho = unname(test$estimate),
+    P_value = test$p.value
+  )
+}
+
+# 两项相关性检验
+stats_tbl <- rbind(
+
+  spearman_one(
+    "Assembly_Gb",
+    "Assembly size vs coverage"
+  ),
+
+  spearman_one(
+    "GC_percent",
+    "GC content vs coverage"
+  )
+)
+
+# BH多重检验校正
+stats_tbl$BH_q_value <- NA_real_
+
+ok <- is.finite(stats_tbl$P_value)
+
+stats_tbl$BH_q_value[ok] <- p.adjust(
+  stats_tbl$P_value[ok],
+  method = "BH"
+)
+
+# 保存统计结果
+write.table(
+  stats_tbl,
+  file = file.path(
+    outdir,
+    "spearman_tests_69.tsv"
+  ),
+  sep = "\t",
+  quote = FALSE,
+  row.names = FALSE,
+  na = "NA"
+)
+
+cat("\n=== Spearman correlation results ===\n")
+
+print(
+  stats_tbl,
+  row.names = FALSE
+)
+
+# ============================================================
+# 12. 散点图函数
+#
+# 全部物种名称：
+#   geom_text_repel()
+#   max.overlaps = Inf
+#
+# 图4 log10：
+#   scale_x_log10()
+#
+# 图5 GC：
+#   scale_x_continuous()
+# ============================================================
+
+plot_scatter <- function(
+  xvar,
+  comparison,
+  title,
+  xlabel,
+  stem,
+  log_x = FALSE
+) {
+
+  d <- df[
+    is.finite(df[[xvar]]) &
+    is.finite(df$Coverage_percent),
+    ,
+    drop = FALSE
+  ]
+
+  if (log_x) {
+    d <- d[
+      d[[xvar]] > 0,
+      ,
+      drop = FALSE
+    ]
+  }
+
+  if (nrow(d) < 3) {
+    message(
+      "[SKIP] ",
+      stem,
+      ": 有效数据不足"
+    )
+    return(invisible(NULL))
+  }
+
+  # 提取已经计算的Spearman检验
+  s <- stats_tbl[
+    stats_tbl$Comparison == comparison,
+    ,
+    drop = FALSE
+  ]
+
+  subtitle <- sprintf(
+    "n = %d | Spearman rho = %.3f | P = %s | BH q = %s",
+    s$n,
+    s$Spearman_rho,
+    fmt_p(s$P_value),
+    fmt_p(s$BH_q_value)
+  )
+
+  p <- ggplot(
+    d,
+    aes(
+      x = .data[[xvar]],
+      y = Coverage_percent,
+      color = Plot_group
+    )
+  ) +
+
+    geom_point(
+      size = 3,
+      alpha = 0.85
+    ) +
+
+    ggrepel::geom_text_repel(
+      aes(label = species_label),
+
+      size = 2.8,
+      fontface = "italic",
+
+      max.overlaps = Inf,
+
+      box.padding = 0.35,
+      point.padding = 0.2,
+
+      max.time = 15,
+      max.iter = 100000,
+
+      seed = 42,
+
+      min.segment.length = 0,
+      segment.color = "grey65",
+
+      show.legend = FALSE
+    ) +
+
+    scale_color_manual(
+      values = palette,
+      drop = FALSE
+    ) +
+
+    scale_y_continuous(
+      expand = expansion(
+        mult = c(0.12, 0.16)
+      )
+    ) +
+
+    labs(
+      title = title,
+      subtitle = subtitle,
+      x = xlabel,
+      y = "Union R-loop coverage (%)",
+      color = group_title
+    ) +
+
+    theme_bw(
+      base_size = 12
+    ) +
+
+    theme(
+      plot.title = element_text(
+        face = "bold",
+        size = 14
+      ),
+
+      panel.grid.minor =
+        element_blank(),
+
+      plot.margin = margin(
+        15, 20, 15, 15
+      ),
+
+      legend.position = "right"
+    )
+
+  # 基因组大小：log10坐标
+  if (log_x) {
+
+    p <- p +
+
+      scale_x_log10(
+        breaks = c(
+          0.05,
+          0.1,
+          0.2,
+          0.5,
+          1,
+          2,
+          5,
+          10,
+          20,
+          50
+        ),
+
+        labels = fmt,
+
+        expand = expansion(
+          mult = c(0.12, 0.15)
+        )
+      )
+
+  } else {
+
+    # GC含量：保持线性坐标
+    p <- p +
+
+      scale_x_continuous(
+        labels = fmt,
+
+        expand = expansion(
+          mult = c(0.12, 0.15)
+        )
+      )
+  }
+
+  save_pair(
+    p,
+    stem,
+    width = 18,
+    height = 12
+  )
+}
+
+# ============================================================
+# 13. 图4：完整组装大小 vs R-loop覆盖比例
+#
+# X轴：完整组装大小 Gb
+# 坐标：log10
+#
+# Spearman检验使用原始Gb数值
+# ============================================================
+
+plot_scatter(
+  "Assembly_Gb",
+  "Assembly size vs coverage",
+  "Genome assembly size vs predicted R-loop coverage",
+  "Full assembly size (Gb; log10 scale)",
+  "04_assembly_size_vs_coverage",
+  log_x = TRUE
+)
+
+# ============================================================
+# 14. 图5：GC含量 vs R-loop覆盖比例
+#
+# X轴：GC百分比
+# 坐标：线性
+# ============================================================
+
+plot_scatter(
+  "GC_percent",
+  "GC content vs coverage",
+  "GC content vs predicted R-loop coverage",
+  "GC content of selected chromosomes (%)",
+  "05_GC_vs_coverage",
+  log_x = FALSE
+)
+
+# ============================================================
+# 15. 运行结束
+# ============================================================
+
+message(
+  "[PASS] Output directory: ",
+  normalizePath(outdir)
+)
+
+message(
+  "[INFO] Species: ",
+  nrow(df)
+)
+
+message(
+  "[INFO] Color groups: ",
+  paste(groups, collapse = ", ")
+)
+
+message(
+  "[INFO] Mapping file: ",
+  normalizePath(map_file)
+)
+
+Rscript plot_rloop_69_final.R \
+rloop_summary_69_extended.tsv \
+rloop_plots_69_final
+
+
