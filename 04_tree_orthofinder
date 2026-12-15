@@ -2375,3 +2375,194 @@ print("\n完全没有进入基因树的物种:")
 print([names[s] for s in names if coverage[s] == 0])
 PY
 
+#检查亚科分支划分、近缘物种关系节点支持度
+vim check_legume75_backbone.py
+#!/usr/bin/env python3
+"""Check subfamily splits in an UNROOTED 75-species tree; optionally report ASTRAL quartet support."""
+import argparse
+import csv
+from collections import defaultdict
+from pathlib import Path
+from Bio import Phylo
+
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('--tree', required=True, type=Path)
+p.add_argument('--map', required=True, type=Path)
+p.add_argument('--quartet', type=Path, default=None)
+a = p.parse_args()
+
+with a.map.open(encoding='utf-8-sig', newline='') as fh:
+    groups = defaultdict(set)
+    for r in csv.DictReader(fh, delimiter='\t'):
+        groups[r['Subfamily']].add(r['Species'])
+tree = Phylo.read(str(a.tree), 'newick')
+all_tips = {t.name for t in tree.get_terminals()}
+all_mapped = set().union(*groups.values())
+if len(all_tips) != 75 or all_tips != all_mapped:
+    raise SystemExit(f'Taxon mismatch: tree={len(all_tips)}, map={len(all_mapped)}, tree_only={sorted(all_tips-all_mapped)}, map_only={sorted(all_mapped-all_tips)}')
+
+def split(s):
+    s = frozenset(s)
+    t = frozenset(all_tips-s)
+    return frozenset((s,t))
+
+valid_splits = set()
+for cl in tree.find_clades():
+    if cl.is_terminal():
+        continue
+    desc = {x.name for x in cl.get_terminals()}
+    if 2 <= len(desc) <= len(all_tips)-2:
+        valid_splits.add(split(desc))
+
+scores = {}
+if a.quartet and a.quartet.exists():
+    with a.quartet.open(encoding='utf-8-sig', newline='') as fh:
+        for r in csv.DictReader(fh, delimiter='\t'):
+            s = set(r['Side_species'].split(','))
+            scores[split(s)] = r
+
+checks = [
+    ('Papilionoideae alone', groups['Papilionoideae']),
+    ('Caesalpinioideae alone', groups['Caesalpinioideae']),
+    ('Cercidoideae alone', groups['Cercidoideae']),
+    ('Dialioideae alone', groups['Dialioideae']),
+    ('Cercidoideae + Detarioideae', groups['Cercidoideae'] | groups['Detarioideae']),
+    ('Papilionoideae + Caesalpinioideae', groups['Papilionoideae'] | groups['Caesalpinioideae']),
+]
+for name, members in checks:
+    s = split(members)
+    found = s in valid_splits
+    r = scores.get(s)
+    fields = f" LPP={r['LPP']} q1={r['q1']} q2={r['q2']} q3={r['q3']}" if r else ''
+    print(f"{name:43s} {'PASS' if found else 'FAIL'} (n={len(members)}){fields}")
+print('Reminder: PASS tests unrooted splits, not a biological root; absence of Duparquetioideae limits comparison with a six-subfamily rooted reference.')
+
+python3 check_legume75_backbone.py \
+  --tree 06_orthofinder/astral_pro/SpeciesTree_astralpro_unrooted.nwk \
+  --map 06_orthofinder/final_tree/legume75_subfamily_mapping.tsv \
+  --quartet 06_orthofinder/astral_pro/quartet_support_summary.tsv
+#第一轮单拷贝及低拷贝基因家族筛选
+vim screen_legume75_lowcopy.py
+#!/usr/bin/env python3
+"""Screen existing OrthoFinder orthogroups by species coverage and per-species gene counts.
+Does not infer orthology or rebuild trees. Run from the project directory.
+"""
+import argparse
+import csv
+from collections import Counter
+from pathlib import Path
+
+SETS = {
+    "SC_all75": (1.00, 1, 1.00),
+    "SC_90": (0.90, 1, 1.00),
+    "SC_80": (0.80, 1, 1.00),
+    "LC2_90": (0.90, 2, 0.90),
+    "LC2_80": (0.80, 2, 0.85),
+    "LC3_70": (0.70, 3, 0.80),
+}
+
+
+def as_int(s, gene, species):
+    try:
+        return int(s)
+    except (ValueError, TypeError):
+        raise SystemExit(f"Invalid gene count for {gene}, {species}: {s!r}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--gene-count", required=True, type=Path, help="Orthogroups.GeneCount.tsv")
+    p.add_argument("--map", required=True, type=Path, help="Species/Subfamily TSV")
+    p.add_argument("--outdir", type=Path, default=Path("06_orthofinder/lowcopy_screen"))
+    args = p.parse_args()
+    args.outdir.mkdir(parents=True, exist_ok=True)
+
+    with args.map.open(encoding="utf-8-sig", newline="") as f:
+        mapped_rows = list(csv.DictReader(f, delimiter="\t"))
+    species_to_subfamily = {r["Species"].strip():r["Subfamily"].strip() for r in mapped_rows}
+    if len(species_to_subfamily) != 75:
+        raise SystemExit(f"Expected 75 distinct species in mapping; found {len(species_to_subfamily)}")
+    subfamilies = set(species_to_subfamily.values())
+    if len(subfamilies) != 5:
+        raise SystemExit(f"Expected 5 subfamilies; found {sorted(subfamilies)}")
+
+    with args.gene_count.open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        if not reader.fieldnames:
+            raise SystemExit("Missing OrthoFinder GeneCount header")
+        candidates = [h for h in reader.fieldnames if h not in ("Orthogroup", "Total", "")]
+        header_to_species = {}
+        for h in candidates:
+            matches = [sp for sp in species_to_subfamily if h == sp or h.startswith(sp + "_") or h.startswith(sp + ".")]
+            if len(matches) != 1:
+                raise SystemExit(f"Column {h!r} maps to {len(matches)} species; check names or mapping")
+            header_to_species[h] = matches[0]
+        if set(header_to_species.values()) != set(species_to_subfamily):
+            missing = sorted(set(species_to_subfamily) - set(header_to_species.values()))
+            raise SystemExit(f"Species mismatch in GeneCount. Missing: {missing}")
+        if len(header_to_species) != 75:
+            raise SystemExit(f"Expected 75 GeneCount columns, got {len(header_to_species)}")
+
+        rows = []
+        examples = Counter()
+        balance = Counter()
+        for row in reader:
+            og = row["Orthogroup"].strip()
+            counts = {sp: as_int(row[h], og, sp) for h, sp in header_to_species.items()}
+            present = {sp for sp, n in counts.items() if n > 0}
+            covered_subfamilies = {species_to_subfamily[sp] for sp in present}
+            n_present = len(present)
+            n_single = sum(n == 1 for n in counts.values())
+            n_multi = sum(n > 1 for n in counts.values())
+            max_copies = max(counts.values())
+            single_frac = n_single / n_present if n_present else 0.0
+            all_5 = covered_subfamilies == subfamilies
+            record = {
+                "Orthogroup": og,
+                "species_present": n_present,
+                "coverage": f"{n_present / 75:.4f}",
+                "species_single_copy": n_single,
+                "species_multicopy": n_multi,
+                "single_frac_among_present": f"{single_frac:.4f}",
+                "max_copies": max_copies,
+                "subfamilies_covered": len(covered_subfamilies),
+                "all_5_subfamilies": "yes" if all_5 else "no",
+                "Detarioideae_present": "yes" if "Detarioideae" in covered_subfamilies else "no",
+            }
+            for name, (min_cover, max_allowed, min_single_frac) in SETS.items():
+                ok = n_present / 75 >= min_cover and max_copies <= max_allowed and single_frac >= min_single_frac
+                record[name] = int(ok)
+                examples[name] += int(ok)
+                balance[name] += int(ok and all_5)
+            rows.append(record)
+
+    if not rows:
+        raise SystemExit("GeneCount had no orthogroups")
+    outfile = args.outdir / "lowcopy_orthogroups_audit.tsv"
+    with outfile.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter="\t")
+        w.writeheader()
+        w.writerows(rows)
+
+    summary = args.outdir / "lowcopy_set_counts.tsv"
+    with summary.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter="\t")
+        w.writerow(["set", "min_taxon_coverage", "max_copies_per_species", "min_single_fraction_among_present", "OG_count", "OG_count_with_all_5_subfamilies"])
+        for name, (mincov, maxcopies, minsingle) in SETS.items():
+            w.writerow([name, mincov, maxcopies, minsingle, examples[name], balance[name]])
+            listfile = args.outdir / f"{name}.OGs.txt"
+            listfile.write_text("".join(r["Orthogroup"] + "\n" for r in rows if r[name] and r["all_5_subfamilies"] == "yes"), encoding="utf-8")
+
+    print(f"Orthogroups examined: {len(rows)}")
+    print(f"Taxa: 75, subfamilies: {', '.join(sorted(subfamilies))}")
+    for name in SETS:
+        print(f"{name:9s} {examples[name]:6d} OGs, including all five subfamilies: {balance[name]:6d}")
+    print(f"Per-OG table: {outfile}")
+    print(f"Summary table: {summary}")
+    print("Important: These thresholds are exploratory for this 75-species dataset; they are NOT verbatim Zhao et al. (2021) criteria.")
+
+
+if __name__ == "__main__":
+    main()
+
+python3 screen_legume75_lowcopy.py
