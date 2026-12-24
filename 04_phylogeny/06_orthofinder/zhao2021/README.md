@@ -172,3 +172,94 @@ head -n 10 06_orthofinder/zhao2021/zhao_reference_taxa.tsv
 2026-12-01已选择优先推进自主低拷贝OG筛选路线。Zhao参考库保留供后续复核，不必现在重新下载、批量解压或运行同源搜索，也不直接使用原作者的1559棵树作为本项目的物种树输入。
 
 建议GitHub提交信息：`docs: restore Zhao 2021 marker download and audit records`
+
+## Zhao 2021 参考标记与现有75物种的名称重叠统计
+
+**分析日期：2026-12-15**
+
+### 1. 分析目的
+
+基于前期完成的1,559个低拷贝核基因参考标记审计结果，进一步统计参考标记与现有75个豆科构树物种之间的精确名称匹配情况，评估后续利用文献参考标记开展同源基因检索的可行性。
+
+### 2. 工作目录及运行环境
+
+- 工作目录：`/data/mshe/deepRloopPro_data/legume_phylogeny`
+- Conda环境：`base`
+- 分析脚本：[zhao_marker_overlap.py](scripts/zhao_marker_overlap.py)
+- 运行方式：Python 3，使用标准库。
+
+### 3. 输入文件
+
+- `06_orthofinder/zhao2021/zhao_1559_marker_audit.tsv`
+- `06_orthofinder/final_tree/legume75_subfamily_mapping.tsv`
+
+### 4. 运行命令
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny
+
+python3 zhao_marker_overlap.py
+```
+
+### 5. 输出文件
+
+| 文件 | 内容 | 文件大小 |
+|---|---|---:|
+| zhao_marker_overlap_summary.tsv | 每个参考标记匹配的物种数量及名单 | 204 KB |
+| zhao_species_marker_coverage.tsv | 现有75个物种分别匹配到的参考标记数量 | 1.7 KB |
+
+输出目录：`06_orthofinder/zhao2021/`
+
+### 6. 分析结果
+
+#### 6.1 参考标记的精确匹配物种数量分布
+
+| 精确匹配物种数 | 标记数量 | 占全部标记比例 |
+|---:|---:|---:|
+| 4 | 4 | 0.26% |
+| 5 | 38 | 2.44% |
+| 6 | 268 | 17.19% |
+| 7 | 1249 | 80.12% |
+| 合计 | 1559 | 100% |
+
+全部1,559个参考标记均至少精确匹配到4个现有物种，其中1,555个标记至少匹配到5个物种。
+
+#### 6.2 各物种的参考标记匹配数量
+
+| Species | Marker_count | 标记匹配比例 |
+|---|---:|---:|
+| *Lupinus angustifolius* | 1543 | 98.97% |
+| *Vigna radiata* | 1541 | 98.85% |
+| *Cajanus cajan* | 1540 | 98.78% |
+| *Apios americana* | 1538 | 98.65% |
+| *Arachis hypogaea* | 1491 | 95.64% |
+| *Lotus japonicus* | 1458 | 93.52% |
+| *Chamaecrista fasciculata* | 1446 | 92.75% |
+
+其余68个物种在当前名称匹配条件下未获得精确匹配记录。
+
+#### 6.3 结果一致性检查
+
+- 参考标记总数：1559。
+- 获得精确名称匹配的物种数：7。
+- 未获得精确名称匹配的物种数：68。
+- 标记与物种匹配关系总数：10557。
+- 按标记和按物种分别汇总的匹配关系总数一致。
+
+### 7. 分析结论及局限性
+
+Zhao等（2021）的1,559个低拷贝核基因参考标记中，均包含与本研究现有物种名称精确匹配的序列记录。其中7个物种具有较高的参考标记匹配比例，可作为后续建立参考标记与现有OrthoFinder同源基因家族对应关系的潜在锚点。
+
+当前分析仅基于FASTA序列名称进行匹配，尚未开展实际序列相似性搜索或直系同源关系鉴定。
+
+此前的审计仅处理了`_ge`和`_ou`等名称后缀，尚未建立完整的参考样本名称映射表。例如，`Gmax_ge`和`Pvulgaris_ge`可能分别对应*Glycine max*和*Phaseolus vulgaris*，但尚未纳入当前精确匹配统计。
+
+因此，当前结果可能低估实际物种重叠程度，不能将未匹配物种解释为缺少相应核基因。
+
+### 8. 后续分析安排
+
+现阶段已完成Zhao 2021参考标记的数据下载、完整性检查、序列格式审计及初步物种名称重叠统计。
+
+暂时保留该参考标记库，不继续开展BLAST、HMMER或参考标记构树分析。
+
+当前优先利用现有75物种OrthoFinder结果开展自主低拷贝核基因筛选，后续视需要使用Zhao参考标记进行补充验证。
