@@ -269,10 +269,55 @@ grep -Ei 'model|subsequence|overlap|batch.size' \
 - 两个批次的主要Helixer预测参数一致。
 - 当前结果仅证明注释流程正常运行，实际注释质量仍需BUSCO等评估。
 
-### 8. 下一步计划
 
-- 确认试运行的done标记及输出文件。
-- 编写兼容四种FASTA后缀的批量注释脚本。
-- 完成剩余86个物种的Helixer注释。
-- 提取transcript、CDS及protein。
-- 开展BUSCO及综合注释质量评估。
+## 2026-12-25 第二批87个物种Helixer批量注释
+
+### 1. 分析目的
+
+在Vigna umbellata试运行成功的基础上，
+对剩余86个物种开展统一的Helixer基因结构注释。
+
+### 2. 工作目录及运行环境
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/legume_remaining87
+conda activate helixer
+```
+
+### 3. 分析脚本
+
+- [单物种Helixer注释脚本](scripts/run_helixer.sh)
+- [Helixer批量注释脚本](scripts/batch_helixer.sh)
+
+沿用第一批物种的Helixer注释方法及模型参数。
+
+批量脚本新增多种FASTA后缀识别、完成标记检查、
+GFF3有效性检查、模型路径检查、失败记录及磁盘空间保护。
+
+### 4. 运行命令
+
+```bash
+chmod +x batch_helixer.sh
+bash -n batch_helixer.sh
+tmux new -s helixer87_batch
+```
+
+```bash
+conda activate helixer
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/legume_remaining87
+./batch_helixer.sh
+```
+
+### 5. 输入及输出
+
+- 输入目录：`genomes/`
+- 输入基因组数量：87
+- GFF3输出目录：`02_helixer/gff3/`
+- 日志目录：`02_helixer/logs/`
+- 临时文件目录：`02_helixer/tmp/`
+- 输入文件清单：`02_helixer/genome_manifest_*.tsv`
+- 失败物种清单：`02_helixer/failed_samples_*.txt`
+
+### 6. 分析结果
+
+待实际运行完成后补充。
