@@ -124,3 +124,169 @@ FASTA index file Glycine_max_v6_LIS.fna.fai created.
 .. loaded 80374 genomic features from Glycine_max_v6_LIS.gff3
 ```
 
+## 2026-12-26 官方代表转录本检查及筛选
+
+### 1. 分析目的
+
+检查Wm82.a6.v1官方注释中longest=1标记的完整性及唯一性，
+比较官方代表蛋白与每个基因最长蛋白的差异，
+为构建1gene1protein数据集提供依据。
+
+### 2. 工作目录及运行环境
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/soybean_Wm82_v6
+conda activate agat
+```
+
+### 3. 输入文件
+
+- Glycine_max_v6_LIS.gff3
+- 03_proteomes/protein/Glycine_max_v6_LIS.protein.fa
+
+### 4. 官方代表转录本及蛋白质检查结果
+
+| 检查项目 | 数量 |
+|---|---:|
+| Total genes | 48387 |
+| Total mRNAs | 80374 |
+| Protein-coding genes | 48387 |
+| mRNAs with CDS | 80374 |
+| mRNAs with longest=1 | 48387 |
+| Unique protein IDs | 80374 |
+| Duplicated protein IDs | 0 |
+| Coding mRNAs missing protein | 0 |
+| Proteins without matching coding mRNA | 0 |
+| Proteins with internal * or . | 0 |
+| Genes with exactly one representative | 48387 |
+| Genes without representative | 0 |
+| Genes with multiple representatives | 0 |
+| Official representative is longest protein | 48383 |
+| Official representative is not longest protein | 4 |
+
+### 5. 分析结论及决策
+
+所有48387个蛋白编码基因均具有唯一的官方代表转录本。
+
+官方代表蛋白与每基因最大蛋白长度的一致率为99.9917%。
+仅4个基因存在长度差异。
+
+因此，暂时采用官方longest=1标记构建1gene1protein数据集，
+并保留完整蛋白集合及长度差异记录。
+正式跨物种分析前再确认统一的代表蛋白筛选标准。
+
+### 6. 代表蛋白筛选脚本
+
+[select_representative_proteins.py](scripts/select_representative_proteins.py)
+
+运行命令：
+
+```bash
+python3 select_representative_proteins.py
+```
+
+计划输出：
+
+- 03_proteomes/protein_1gene1protein/Glycine_max_v6_LIS.1gene1protein.fa
+- 03_proteomes/protein_1gene1protein/representative_protein_mapping.tsv
+- 03_proteomes/protein_1gene1protein/representative_length_mismatch.tsv
+
+### 7. 代表蛋白筛选及结果检查
+
+运行脚本：
+
+```bash
+python3 select_representative_proteins.py
+```
+
+筛选结果：
+
+- 原始蛋白质数量：80374
+- 代表蛋白质数量：48387
+- 代表蛋白达到该基因最大蛋白长度：48383
+- 官方代表蛋白短于最长蛋白：4
+
+#### 7.1 蛋白质统计
+
+```bash
+seqkit stats \
+    03_proteomes/protein/Glycine_max_v6_LIS.protein.fa \
+    03_proteomes/protein_1gene1protein/Glycine_max_v6_LIS.1gene1protein.fa
+```
+
+| Dataset | Num_seqs | Sum_len | Min_len | Avg_len | Max_len |
+|---|---:|---:|---:|---:|---:|
+| All proteins | 80374 | 40031035 | 20 | 498.1 | 5435 |
+| 1gene1protein | 48387 | 19916531 | 20 | 411.6 | 5435 |
+
+#### 7.2 代表蛋白长度差异检查
+
+```bash
+column -t -s $'\t' \
+    03_proteomes/protein_1gene1protein/representative_length_mismatch.tsv
+```
+
+| Gene ID | Official protein length | Maximum protein length | Difference (aa) |
+|---|---:|---:|---:|
+| Glyma.02G025200 | 512 | 513 | 1 |
+| Glyma.10G182000 | 1099 | 1107 | 8 |
+| Glyma.14G020200 | 353 | 360 | 7 |
+| Glyma.19G254700 | 341 | 342 | 1 |
+
+#### 7.3 映射文件检查
+
+```bash
+wc -l \
+    03_proteomes/protein_1gene1protein/representative_protein_mapping.tsv \
+    03_proteomes/protein_1gene1protein/representative_length_mismatch.tsv
+```
+
+结果分别为48388行和5行，均包含一行表头。
+
+#### 7.4 分析结论
+
+成功构建48387条代表蛋白质序列，与官方蛋白编码基因数量一致。
+
+仅4个基因的官方代表蛋白短于该基因的最长蛋白，
+长度差异为1–8 aa。
+
+保留官方longest=1筛选结果，不额外替换这4条蛋白。
+完整蛋白质集合继续保留。
+
+## 2026-12-26 大豆v6代表蛋白BUSCO评估
+
+### 1. 分析目的
+
+评估大豆Wm82.a6.v1官方注释代表蛋白的完整度，
+为后续同源基因鉴定及系统发育分析提供质量依据。
+
+### 2. 工作目录及运行环境
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/soybean_Wm82_v6
+
+conda activate busco6
+
+mkdir -p 04_busco_protein/logs
+```
+
+### 3. 运行命令
+
+```bash
+busco \
+    -i 03_proteomes/protein_1gene1protein/Glycine_max_v6_LIS.1gene1protein.fa \
+    -m proteins \
+    -l ../01_busco_db/lineages/fabales_odb12.2 \
+    --offline \
+    -o Glycine_max_v6_LIS \
+    --out_path 04_busco_protein \
+    -c 8 \
+    > 04_busco_protein/logs/Glycine_max_v6_LIS.busco.log 2>&1
+```
+
+沿用第一批80个物种的BUSCO环境、数据库及评估模式。
+考虑第二批物种的Helixer任务仍在进行，采用8线程运行。
+
+### 4. 分析结果
+
+BUSCO已启动，实际评估结果待补充。
