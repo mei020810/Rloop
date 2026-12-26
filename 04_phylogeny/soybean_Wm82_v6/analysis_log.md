@@ -287,6 +287,66 @@ busco \
 沿用第一批80个物种的BUSCO环境、数据库及评估模式。
 考虑第二批物种的Helixer任务仍在进行，采用8线程运行。
 
-### 4. 分析结果
+### 4. BUSCO评估结果
 
-BUSCO已启动，实际评估结果待补充。
+```bash
+cat 04_busco_protein/Glycine_max_v6_LIS/short_summary*.txt
+```
+
+BUSCO version: 6.1.0
+
+Lineage: fabales_odb12.2
+
+Mode: proteins
+
+```text
+C:99.6%[S:28.5%,D:71.0%],F:0.0%,M:0.4%,n:7702
+7669    Complete BUSCOs (C)
+2198    Complete and single-copy BUSCOs (S)
+5471    Complete and duplicated BUSCOs (D)
+3       Fragmented BUSCOs (F)
+30      Missing BUSCOs (M)
+7702    Total BUSCO groups searched
+```
+
+### 5. 与原有大豆v4 Helixer注释结果比较
+
+```bash
+cat ../04_busco_protein/Glycine_max_GCF_000004515.6/short_summary*.txt
+```
+
+两套数据使用相同的BUSCO版本、lineage数据库及评估模式。
+
+| BUSCO | v4 Helixer | v6 Official | Count difference |
+|---|---:|---:|---:|
+| Complete | 7608 (98.8%) | 7669 (99.6%) | +61 |
+| Single-copy | 2361 (30.7%) | 2198 (28.5%) | -163 |
+| Duplicated | 5247 (68.1%) | 5471 (71.0%) | +224 |
+| Fragmented | 18 (0.2%) | 3 (0.0%) | -15 |
+| Missing | 76 (1.0%) | 30 (0.4%) | -46 |
+| Total | 7702 | 7702 | 0 |
+
+### 6. 结果解释
+
+- v6官方注释代表蛋白的BUSCO完整度达到99.6%。
+- 相比v4 Helixer注释，完整度提高0.8个百分点。
+- Complete BUSCO数量净增加61个。
+- Fragmented BUSCO数量由18减少至3。
+- Missing BUSCO数量由76减少至30。
+- 较高的Duplicated BUSCO比例可能与大豆古多倍化及重复基因保留有关。
+- 本次比较同时涉及基因组版本和注释方法的变化，
+  因此不能将BUSCO差异单独归因于注释软件。
+
+### 7. 分析结论及后续决策
+
+大豆Wm82 v6官方注释具有较高的保守基因完整度，
+成功构建48387条1gene1protein代表蛋白质序列。
+
+后续优先采用Wm82 v6基因组及Wm82.a6.v1官方注释，
+暂不进行额外的Helixer重新注释。
+
+保留原有v4基因组、注释及R-loop预测结果。
+
+后续基于v6基因组重新进行R-loop预测，
+并将v6代表蛋白作为正式系统发育分析的候选输入数据。
+
