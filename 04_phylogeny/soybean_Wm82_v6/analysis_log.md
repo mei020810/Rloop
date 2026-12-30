@@ -423,3 +423,100 @@ awk '$1 ~ /^glyma\.Wm82\.gnm6\.Gm(0[1-9]|1[0-9]|20)$/ {
 - 确认deepRloopPre运行环境及模型权重。
 - GPU空闲后开展正反向R-loop预测。
 - 沿用之前69个物种的统计方法分析预测结果。
+
+
+## 2026-12-29 至 2026-12-30 大豆v6 R-loop预测
+
+### 1. 工作目录及运行环境
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/soybean_Wm82_v6/rloop_prediction
+conda activate deepRloopPre
+```
+
+### 2. 输入文件检查
+
+- 基因组：Glycine_max_v6_LIS.fna
+- 染色体长度文件：
+  chromsizes/Glycine_max_v6_LIS.chrom.sizes
+- 任务清单：run_list_v6.tsv
+
+任务清单包含1行、3列。
+
+chrom.sizes与FASTA索引前两列进行diff比较，
+结果无差异。
+
+参与预测的染色体数量为20，
+总长度为1011128777 bp。
+
+### 3. 预测脚本
+
+[run_deepRloop_v6.sh](scripts/run_deepRloop_v6.sh)
+
+基于原有run_deepRloop_50.sh修改以下5项：
+
+- WORK
+- RUNLIST
+- MAXJOBS
+- OUT
+- LOG
+
+通过bash -n语法检查。
+diff检查确认其余预测逻辑保持不变。
+
+### 4. 模型文件及参数
+
+模型路径：
+
+/home/mshe/deepRloop_models/transfer_scale128_single_13_0.29202.hdf5
+
+模型文件大小：162M
+
+SHA256：
+
+525c52581a809288839e2e80da232f683fff1e90f726aea685c8116d9a93a971
+
+模型指纹保存于model_sha256.txt。
+
+| Parameter | Value |
+|---|---|
+| Threshold | 0.5 |
+| Strand | fwd, rev |
+| MEM | high |
+| MAXJOBS | 1 |
+
+### 5. 运行命令
+
+```bash
+MAXJOBS=1 MEM=high bash run_deepRloop_v6.sh
+```
+
+第一次运行被Ctrl+C中断，随后重新运行。
+
+### 6. 运行结果
+
+```text
+[DONE] Glycine_max_v6_LIS
+[START] Glycine_max_v6_LIS_rev
+[DONE] Glycine_max_v6_LIS_rev
+============================
+Failed tasks: 0
+[ALL DONE]
+```
+
+正向及反向预测任务均成功完成。
+
+预期输出文件：
+
+- results/Glycine_max_v6_LIS_final_predict.bed
+- results/Glycine_max_v6_LIS_rev_final_predict.bed
+
+尚待检查BED文件格式、染色体ID及坐标合法性。
+
+### 7. 下一步计划
+
+- 检查正反向R-loop预测结果。
+- 复用原有69个物种的统计方法。
+- 计算R-loop覆盖比例、密度及长度特征。
+- 比较大豆v4与v6的预测结果。
+- 基于v6官方注释开展基因功能区域分布分析。
