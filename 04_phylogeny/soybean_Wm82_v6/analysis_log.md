@@ -520,3 +520,112 @@ Failed tasks: 0
 - 计算R-loop覆盖比例、密度及长度特征。
 - 比较大豆v4与v6的预测结果。
 - 基于v6官方注释开展基因功能区域分布分析。
+
+
+## 2026-12-30 大豆v6 R-loop预测结果质控
+
+### 1. 分析目的
+
+检查正反向R-loop预测结果的完整性、BED格式、
+染色体ID及坐标合法性，为后续基础特征统计提供依据。
+
+### 2. 工作目录及环境
+
+```bash
+cd /data/mshe/deepRloopPro_data/legume_phylogeny/soybean_Wm82_v6/rloop_prediction
+conda activate deepRloopPre
+```
+
+### 3. 输入文件
+
+- chromsizes/Glycine_max_v6_LIS.chrom.sizes
+- results/Glycine_max_v6_LIS_final_predict.bed
+- results/Glycine_max_v6_LIS_rev_final_predict.bed
+
+### 4. 预测结果质控
+
+| QC item | Forward | Reverse |
+|---|---:|---:|
+| Total records | 91712 | 92246 |
+| Valid records | 91712 | 92246 |
+| Invalid format | 0 | 0 |
+| Unknown chromosome | 0 | 0 |
+| Invalid coordinates | 0 | 0 |
+| Chromosomes with predicted R-loops | 20 | 20 |
+
+正反向预测均存在.ok完成标记。
+
+未发现遗留的deepRloopPredict.py或预测脚本进程。
+
+预测日志存在GPU注册、优化器初始化及内存分配警告，
+但两个方向的预测均成功完成。
+
+### 5. 初步统计结果
+
+- 主染色体总长度：1011128777 bp
+- 正向R-loop数量：91712
+- 反向R-loop数量：92246
+- 总预测区域数量：183958
+- Density_per_100Mb：18193.33
+
+### 6. 历史数据来源核查
+
+原有69物种统计表中的大豆预测编号为
+Glycine_max_GCA_000004515.5。
+
+历史Helixer及BUSCO分析使用的编号为
+Glycine_max_GCF_000004515.6。
+
+两套历史基因组之间的对应关系及序列一致性待核实。
+
+### 7. 后续统计
+
+复用原有summarize_rloop_69.sh及
+extend_rloop_summary_69.sh的统计逻辑。
+
+新建脚本：
+[summarize_rloop_v6.sh](scripts/summarize_rloop_v6.sh)
+
+运行命令：
+
+```bash
+chmod +x summarize_rloop_v6.sh
+bash -n summarize_rloop_v6.sh
+./summarize_rloop_v6.sh
+```
+检查结果：
+
+- BED validation：PASS
+- Genome size and GC content：PASS
+- Union coverage cross-check：PASS
+- 新旧统计表表头一致性检查：PASS
+
+| Metric | Value |
+|---|---:|
+| Genome_bp | 1011128777 |
+| wRloop_count | 91712 |
+| cRloop_count | 92246 |
+| Total_count | 183958 |
+| Mean_length_bp | 709.29 |
+| Density_per_100Mb | 18193.33 |
+| Union_covered_bp | 128965927 |
+| Coverage_percent | 12.7546 |
+| GC_content_main_chr | 0.350247 |
+| fwd_overlap_n | 6442 |
+| rev_overlap_n | 6455 |
+| fwd_merged_bp | 64920487 |
+| rev_merged_bp | 65559936 |
+| intersection_bp | 1514496 |
+| fwd_rev_jaccard | 0.011743 |
+
+输出文件：
+
+- rloop_summary_v6.tsv
+- rloop_summary_v6_extended.tsv
+
+本次统计沿用原69物种的指标定义、计算公式、
+区间合并及重叠统计方法，未改变统计口径。
+
+与旧版大豆相比，v6预测区域密度基本稳定，
+平均长度增加约5%，覆盖比例提高0.5632个百分点。
+
