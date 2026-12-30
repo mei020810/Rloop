@@ -1,0 +1,88 @@
+Species	Subfamily	Assembly_level	Assembly_source	Reported_genome_size_Mb	Reported_assembly_chr_count	Reported_somatic_2n
+Abrus_precatorius	Papilionoideae	Scaffold	GCF_003935025.1	347.23		22
+Acacia_concinna	Caesalpinioideae	Scaffold	GCA_037177275.1	742.99		26
+Acacia_confusa	Caesalpinioideae	Chromosome	Figshare DOI 10.6084/m9.figshare.25000859			26
+Acacia_crassicarpa	Caesalpinioideae	Scaffold	GCA_034222035.1	750.74		26
+Acacia_pycnantha	Caesalpinioideae	Scaffold	GCA_025563575.1	814.42		26
+Apios_priceana	Papilionoideae	Chromosome	LIS MO19963523.gnm1.814V			22
+Arachis_duranensis	Papilionoideae	Complete Genome	Figshare 28883636（V14167 T2T）			20
+Arachis_ipaensis	Papilionoideae	Complete Genome	GCF_059453495.1	1485.21	10	20
+Arachis_monticola	Papilionoideae	Chromosome	GWH GWHDUCU00000000			40
+Arachis_stenosperma	Papilionoideae	Chromosome	GCF_014773155.1	1328.99	10	20
+Astragalus_alpinus	Papilionoideae	Chromosome	GCA_964188245.1	766.58	8	NA
+Astragalus_glycyphyllos	Papilionoideae	Chromosome	GCA_963573325.1	680.28	8	16
+Cajanus_platycarpus	Papilionoideae	Chromosome	GCA_053455735.1	482.29	11	22
+Canavalia_ensiformis	Papilionoideae	Scaffold	GCA_026541065.1	535.47		22
+Cercis_canadensis	Cercidoideae	Chromosome	LIS ISC453364.gnm3.GWXB			14
+Cicer_bijugum	Papilionoideae	Scaffold	GCA_037974875.1	433.89		16
+Cicer_chorassanicum	Papilionoideae	Scaffold	GCA_037974735.1	556.64		16
+Cicer_cuneatum	Papilionoideae	Scaffold	GCA_037974295.1	564.74		16
+Cicer_echinospermum	Papilionoideae	Scaffold	GCA_037974855.1	733.06		16
+Cicer_judaicum	Papilionoideae	Scaffold	GCA_037974835.1	466.15		16
+Cicer_pinnatifidum	Papilionoideae	Scaffold	GCA_037974775.1	643.91		16
+Cicer_reticulatum	Papilionoideae	Scaffold	GCA_037975085.1	416.9		16
+Cicer_yamashitae	Papilionoideae	Scaffold	GCA_037974755.1	539.66		16
+Dalbergia_candenatensis	Papilionoideae	Chromosome	GCA_042692165.1	497.55	10	20
+Dalbergia_cultrata	Papilionoideae	Chromosome	GCA_031216105.1	645.98	10	20
+Dalbergia_oliveri	Papilionoideae	Scaffold	GCA_030441495.1	689.2		NA
+Eperua_bijuga	Detarioideae	Scaffold	GCA_055187755.1	1079.11		
+Eperua_oleifera	Detarioideae	Scaffold	GCA_053630235.1	866.31		
+Eperua_purpurea	Detarioideae	Scaffold	GCA_055187675.1	384.6		
+Eperua_rubiginosa	Detarioideae	Scaffold	GCA_055187715.1	773.7		
+Eperua_schomburgkiana	Detarioideae	Scaffold	GCA_055187695.1	320.15		
+Eperua_venosa	Detarioideae	Scaffold	GCA_055187735.1	896.69		
+Glycine_canescens	Papilionoideae	Chromosome	GCA_054131505.1	938.25	20	40
+Glycine_latifolia	Papilionoideae	Chromosome	GCA_013407115.1	939.49	20	40
+Glycine_soja	Papilionoideae	Complete Genome	GCA_040083835.1	1008.52	20	40
+Glycine_tomentella	Papilionoideae	Scaffold	SoyOmics Glyd3.G1403			40
+Glycyrrhiza_glabra	Papilionoideae	Chromosome	GWH GWHHCNW00000000.1			16
+Inga_laurina	Caesalpinioideae	Chromosome	Ensembl GCA_963855925.1			52
+Inga_leiocalycina	Caesalpinioideae	Chromosome	Ensembl GCA_963242795.1			26
+Lathyrus_aphaca	Papilionoideae	Chromosome	GCA_963966055.1	4252.4	7	14
+Lathyrus_linifolius	Papilionoideae	Chromosome	GCA_964345755.1	5159.47	7	14
+Lathyrus_sativus	Papilionoideae	Chromosome	GCA_963859935.3	5967.28	7	14
+Lotus_azoricus	Papilionoideae	Scaffold	GCA_051419295.1	461.7		NA
+Lotus_pedunculatus	Papilionoideae	Chromosome	GCA_965212415.1	480.46	6	12
+Lotus_subbiflorus	Papilionoideae	Chromosome	GCA_977824325.1	975.23	12	24
+Lupinus_albus	Papilionoideae	Chromosome	GCA_009771035.1	449.99	25	50
+Lupinus_cosentinii	Papilionoideae	Scaffold	GCA_048544365.1	588.33		32
+Lupinus_digitatus	Papilionoideae	Scaffold	GCA_048544315.1	435.54		36
+Lupinus_luteus	Papilionoideae	Scaffold	GCA_964019355.1	962.98		52
+Macrotyloma_uniflorum	Papilionoideae	Complete Genome	GWH GWHERCC00000000			20
+Medicago_arabica	Papilionoideae	Chromosome	GCA_946800305.1	515.51	8	16
+Medicago_lupulina	Papilionoideae	Complete Genome	GCA_061099545.1	568.88	8	16
+Medicago_ruthenica	Papilionoideae	Chromosome	GWH GWHBABN00000000			16
+Medicago_sativa	Papilionoideae	Complete Genome	GCF_051527215.1	775.57	8	32
+Mimosa_pudica	Caesalpinioideae	Scaffold	Figshare MpudA1P6v1 (GCA_029929735.1)	797.25		52
+Nissolia_schottii	Papilionoideae	Scaffold	GigaDB DOI 10.5524/101050			
+Ormosia_boluoensis	Papilionoideae	Chromosome	GCA_048773665.1	1565.56	8	16
+Ormosia_emarginata	Papilionoideae	Chromosome	GCA_029884605.2	1420.25	8	16
+Ormosia_henryi	Papilionoideae	Chromosome	GCA_050613405.1	2691.38	8	16
+Ormosia_purpureiflora	Papilionoideae	Complete Genome	GigaDB DOI 10.5524/102672			16
+Phaseolus_coccineus	Papilionoideae	Chromosome	LIS PHA8298.gnm1.PYJ1			22
+Phaseolus_lunatus	Papilionoideae	Chromosome	LIS G27455.gnm1.7NXX			22
+Pterocarpus_santalinus	Papilionoideae	Chromosome	GCA_031439595.1	623.87	10	20
+Senna_siamea	Caesalpinioideae	Chromosome	GCA_031216115.1	437.29	14	28
+Stylosanthes_scabra	Papilionoideae	Scaffold	GCA_036250425.1	990.28		40
+Trifolium_alexandrinum	Papilionoideae	Scaffold	GCA_043005335.1	536.25	8	16
+Trifolium_bocconei	Papilionoideae	Chromosome	GCA_965615655.1	611.98	6	NA
+Trifolium_dubium	Papilionoideae	Chromosome	GCA_951804385.1	679.06	15	30
+Trifolium_fragiferum	Papilionoideae	Chromosome	GCA_954870985.1	511.98	8	16
+Trifolium_medium	Papilionoideae	Scaffold	GCA_003490085.1	492.65		64
+Trifolium_occidentale	Papilionoideae	Chromosome	GCA_964059555.1	577.81	8	16
+Trifolium_pratense	Papilionoideae	Chromosome	GCF_020283565.1	413.58	7	14
+Trifolium_striatum	Papilionoideae	Chromosome	GCA_964059935.1	372.17	7	14
+Trifolium_subterraneum	Papilionoideae	Chromosome	GCA_951799995.1	483.79	8	16
+Vachellia_pachyceras	Caesalpinioideae	Scaffold	GCA_025593235.1	1043.33		NA
+Vicia_parviflora	Papilionoideae	Chromosome	GCA_965231315.1	2826.49	7	14
+Vicia_sativa	Papilionoideae	Chromosome	PulseDB Studenica genome v1.0			12
+Vicia_tenuifolia	Papilionoideae	Scaffold	GCA_049942615.1	1677.27		NA
+Vicia_villosa	Papilionoideae	Chromosome	GCF_029867415.1	2034.99	7	14
+Vigna_angularis	Papilionoideae	Chromosome	GCF_016808095.1	447.81	11	22
+Vigna_hirtella	Papilionoideae	Scaffold	GCA_027742795.1			22
+Vigna_mungo	Papilionoideae	Chromosome	GCA_036885675.1	474.2	11	22
+Vigna_nakashimae	Papilionoideae	Chromosome	VIGGS Vnakashimae_JP247291_v1			22
+Vigna_reflexopilosa	Papilionoideae	Chromosome	GCA_027742785.1	985.99	22	44
+Vigna_trinervia	Papilionoideae	Scaffold	GCA_027743565.1			22
+Vigna_umbellata	Papilionoideae	Chromosome	PulseDB FF25 genome v1.0			22
+Vigna_unguiculata	Papilionoideae	Chromosome	GCF_037176805.1	593.27	11	22
