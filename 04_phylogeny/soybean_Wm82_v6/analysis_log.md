@@ -629,3 +629,108 @@ bash -n summarize_rloop_v6.sh
 与旧版大豆相比，v6预测区域密度基本稳定，
 平均长度增加约5%，覆盖比例提高0.5632个百分点。
 
+### 9. deepRloopPre反向预测坐标核查
+
+软件版本：deepRloopPre 0.0.4。
+
+检查服务器实际安装的源代码：
+
+```bash
+conda activate deepRloopPre
+
+python - <<'PY'
+import pkgutil
+import re
+
+targets = [
+    ("RloopDeal.py", "GetOnehotSeq"),
+    ("RloopModel.py", "GetResults")
+]
+
+for filename, function in targets:
+    source = pkgutil.get_data(
+        "deepRloopPre", filename
+    ).decode("utf-8")
+
+    print("\n==========", filename, function, "==========")
+
+    match = re.search(
+        r"^def " + function + r"\(.*?(?=^def |\Z)",
+        source,
+        re.M | re.S
+    )
+
+    if match:
+        print(match.group())
+    else:
+        print("Function not found")
+PY
+```
+
+核查结果：
+
+```bash
+========== RloopDeal.py GetOnehotSeq ==========
+def GetOnehotSeq(Sequence,Win,Strand):
+        Onehot=GetOnehot()
+        if Strand=="rev":
+                Sequence=str(Seq(Sequence).reverse_complement())
+        Ss=[]
+        for s in Sequence.upper():
+                if s in "ATCG":
+                        Ss.append(Onehot[s])
+                else:
+                        Ss.append(Onehot["N"])
+        if len(Sequence)<int(Win):
+                if Strand=="rev":
+                        for i in range(int(Win)-len(Ss)):
+                                Ss.insert(0,Onehot["N"])
+                else:
+                        for i in range(int(Win)-len(Ss)):
+                                Ss.append(Onehot["N"])
+        return Ss
+
+
+
+========== RloopModel.py GetResults ==========
+def GetResults(Output,FrR,FrC,Strand,WindList,Scale):
+        RegressionList=Output[0]
+        ClassificationList=Output[1]
+        if Strand=="fwd":
+                st="+"
+        elif Strand=="rev":
+                st="-"
+        for rl,cl,x in zip(RegressionList,ClassificationList,WindList):
+                l=x.split("\t")
+                lr=[ri[0] for ri in rl] #regression
+                lc=[ri[0] for ri in cl] #classification
+                if Strand=="rev":
+                        lr=lr[::-1] #right?
+                        lc=lc[::-1]
+                t=0
+                for i in range(int(l[1]),int(l[2]),Scale):
+                        start=i
+                        end=i+Scale
+                        if end>int(l[2]):
+                                end=int(l[2])
+                        fm_r=l[0]+"\t"+str(start)+"\t"+str(end)+"\t"+str(np.array(lr[t]))
+                        fm_c=l[0]+"\t"+str(start)+"\t"+str(end)+"\t.\t"+str(np.array(lc[t]))+"\t"+st
+                        FrR.write(fm_r+"\n")
+                        FrC.write(fm_c+"\n")
+                        t+=1
+```
+
+1. 反向预测前对输入序列进行反向互补。
+2. 反向预测完成后，通过lr[::-1]和lc[::-1]
+   恢复回归及分类分数的参考序列顺序。
+3. 按照原始基因组窗口坐标输出预测结果。
+
+结论：
+
+当前版本正反向预测BED采用相同的参考基因组
+坐标体系，无需额外转换反向预测坐标。
+
+原69物种及大豆v6使用的正反向区间交集、
+并集、覆盖比例及Jaccard指数统计方法无需修改。
+
+大豆v6预测及基础特征统计阶段完成。
