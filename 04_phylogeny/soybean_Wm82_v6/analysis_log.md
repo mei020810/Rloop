@@ -350,3 +350,76 @@ cat ../04_busco_protein/Glycine_max_GCF_000004515.6/short_summary*.txt
 后续基于v6基因组重新进行R-loop预测，
 并将v6代表蛋白作为正式系统发育分析的候选输入数据。
 
+
+## 2026-12-28 大豆Wm82 v6 R-loop预测输入准备
+
+### 1. 分析目的
+
+基于大豆Wm82 v6参考基因组重新开展R-loop预测，
+沿用之前69个豆科物种的预测及统计流程。
+
+### 2. 工作目录
+
+`/data/mshe/deepRloopPro_data/legume_phylogeny/soybean_Wm82_v6`
+
+### 3. 基因组序列组成检查
+
+```bash
+cut -f1,2 Glycine_max_v6_LIS.fna.fai
+```
+
+| 指标 | 结果 |
+|---|---:|
+| FASTA序列数量 | 20 |
+| 主染色体数量 | 20 |
+| 基因组总长度（bp） | 1011128777 |
+| 主染色体总长度（bp） | 1011128777 |
+| 非主染色体序列长度（bp） | 0 |
+| 主染色体占比 | 100% |
+
+所有序列均为主染色体，无需额外提取FASTA序列。
+
+### 4. 生成chrom.sizes
+
+```bash
+mkdir -p rloop_prediction/chromsizes
+
+awk '$1 ~ /^glyma\.Wm82\.gnm6\.Gm(0[1-9]|1[0-9]|20)$/ {
+    print $1 "\t" $2
+}' Glycine_max_v6_LIS.fna.fai \
+> rloop_prediction/chromsizes/Glycine_max_v6_LIS.chrom.sizes
+```
+
+检查结果：共20条染色体记录。
+
+### 5. 预测脚本及参数
+
+计划复用原有run_deepRloop_50.sh脚本，
+修改工作目录、任务清单、输出路径及并行数。
+
+新脚本：[run_deepRloop_v6.sh](scripts/run_deepRloop_v6.sh)
+
+| 参数 | 设置 |
+|---|---|
+| Model | transfer_scale128_single_13_0.29202.hdf5 |
+| Threshold | 0.5 |
+| Strand | fwd, rev |
+| MEM | high |
+| MAXJOBS | 1 |
+
+### 6. 当前分析进度
+
+大豆v6主染色体检查及chrom.sizes生成已完成。
+
+截至2026-12-28，第二批87个物种的Helixer注释
+已生成28个完成标记，GPU仍被Helixer占用。
+
+暂不启动大豆v6的GPU预测任务。
+
+### 7. 下一步
+
+- 生成大豆v6预测任务清单。
+- 复制并检查预测脚本。
+- 确认deepRloopPre运行环境及模型权重。
+- GPU空闲后开展正反向R-loop预测。
+- 沿用之前69个物种的统计方法分析预测结果。
